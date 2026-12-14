@@ -543,11 +543,12 @@
     const session = data.session;
     const succeeded = session.status === "complete";
     const car = succeeded && Number.isInteger(session.carIndex) ? CARS[session.carIndex] : null;
+    const earnedCount = car ? session.earnedCount ?? timesEarned(session.carIndex) : 0;
     const resultTitle = succeeded ? "Wat een topprestatie!" : "Deze auto is nog niet af";
     const resultMessage = succeeded
       ? session.rewardEarned && car
-        ? session.earnedCount > 1
-          ? `Je hebt alle 10 sommen goed! ${car.name} stond al in je garage — nu heb je hem ${session.earnedCount}× verdiend. ${trophyFor(session.earnedCount).icon} ${trophyFor(session.earnedCount).label}`
+        ? earnedCount > 1
+          ? `Je hebt alle 10 sommen goed! ${car.name} stond al in je garage — nu heb je hem ${earnedCount}× verdiend. ${trophyFor(earnedCount).icon} ${trophyFor(earnedCount).label}`
           : `Je hebt alle 10 sommen goed! ${car.name} is toegevoegd aan je garage.`
         : session.mode === "single"
           ? `Tafel ${session.tables[0]} was al voltooid — je hebt hem opnieuw foutloos geoefend.`
