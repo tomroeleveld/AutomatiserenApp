@@ -1,0 +1,624 @@
+"use strict";
+
+(() => {
+  const STORAGE_KEY = "rekenracers-v1";
+  const TABLES = Array.from({ length: 10 }, (_, index) => index + 1);
+  const CARS = [
+    { name: "Nova Sprint", color: "#f16a79" },
+    { name: "Vortex GT", color: "#4b7ce8" },
+    { name: "Corsa Reale", color: "#35af91" },
+    { name: "Aurelia V8", color: "#e5aa4b" },
+    { name: "Rosso 40", color: "#cf4d5e" },
+    { name: "Hexa Apex", color: "#8b68d8" },
+    { name: "Avvento R", color: "#e77e54" },
+    { name: "Silvermark S", color: "#7d91a9" },
+    { name: "Nordwind 900", color: "#45a5c5" },
+    { name: "Palazzo P", color: "#b968a1" },
+    { name: "Falcon GT", color: "#6171d8" }
+  ];
+  const PARTS = [
+    { name: "motor", image: "engine.png" }, { name: "wiel", image: "wheel.png" },
+    { name: "motorkap", image: "hood.png" }, { name: "deur", image: "door.png" },
+    { name: "zijraam", image: "window.png" }, { name: "carrosserie", image: "body.png" },
+    { name: "achterwiel", image: "wheel-rear.png" }, { name: "koplamp", image: "headlight.png" },
+    { name: "voorruit", image: "windshield.png" }, { name: "spoiler", image: "spoiler.png" }
+  ];
+
+  const defaultData = () => ({
+    settings: { seconds: 7, advanceMode: "auto" },
+    progression: { completedTables: [], cars: {} },
+    session: null
+  });
+
+  function loadData() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return defaultData();
+      const parsed = JSON.parse(saved);
+      return {
+        settings: {
+          seconds: validSeconds(parsed.settings?.seconds),
+          advanceMode: parsed.settings?.advanceMode === "manual" ? "manual" : "auto"
+        },
+        progression: {
+          completedTables: Array.isArray(parsed.progression?.completedTables)
+            ? parsed.progression.completedTables.filter((table) => TABLES.includes(table))
+            : [],
+          cars: parsed.progression?.cars && typeof parsed.progression.cars === "object"
+            ? Object.fromEntries(Object.entries(parsed.progression.cars).filter(([table, index]) =>
+              TABLES.includes(Number(table)) && Number.isInteger(index) && index >= 0 && index < CARS.length))
+            : {}
+        },
+        session: isValidSession(parsed.session) ? parsed.session : null
+      };
+    } catch (error) {
+      console.error("Opgeslagen voortgang kon niet worden gelezen.", error);
+      return defaultData();
+    }
+  }
+
+  function validSeconds(seconds) {
+    return Number.isInteger(seconds) && seconds >= 3 && seconds <= 15 ? seconds : 7;
+  }
+
+  function isValidSession(session) {
+    return session && ["active", "complete", "failed"].includes(session.status) &&
+      Array.isArray(session.questions) && session.questions.length === 10 &&
+      Number.isInteger(session.index) && session.index >= 0 && session.index <= 10 &&
+      Number.isInteger(session.correct) && session.correct >= 0 && session.correct <= 10 &&
+      ["single", "mixed"].includes(session.mode) &&
+      Array.isArray(session.tables) && session.tables.length > 0 &&
+      session.tables.every((table) => TABLES.includes(table)) &&
+      (session.mode !== "single" || session.tables.length === 1) &&
+      session.questions.every((question) => question &&
+        TABLES.includes(question.table) && Number.isInteger(question.factor) &&
+        question.factor >= 1 && question.factor <= 10) &&
+      (session.feedback === null || (session.feedback &&
+        typeof session.feedback.correct === "boolean" &&
+        Number.isInteger(session.feedback.answer) &&
+        typeof session.feedback.timedOut === "boolean")) &&
+      Number.isFinite(session.deadline) &&
+      (session.carIndex === undefined || (Number.isInteger(session.carIndex) &&
+        session.carIndex >= 0 && session.carIndex < CARS.length));
+  }
+
+  let data = loadData();
+  let mode = "single";
+  let selectedTables = [1];
+  let sequence = "ordered";
+  let intervalId = null;
+  let toastId = null;
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const tablePicker = $("#table-picker");
+  const sessionPanel = $("#session-panel");
+  const startButton = $("#start-button");
+  const timeSelect = $("#time-select");
+  const advanceSelect = $("#advance-select");
+
+  function saveData() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (error) {
+      console.error("Voortgang kon niet worden opgeslagen.", error);
+      showToast("Opslaan is niet gelukt. Controleer de opslagruimte van je browser.");
+    }
+  }
+
+  function showToast(message) {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.classList.add("visible");
+    window.clearTimeout(toastId);
+    toastId = window.setTimeout(() => toast.classList.remove("visible"), 2800);
+  }
+
+  function renderTablePicker() {
+    tablePicker.innerHTML = "";
+    TABLES.forEach((table) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "table-option";
+      button.textContent = `${table}×`;
+      button.dataset.table = String(table);
+      button.setAttribute("aria-pressed", String(selectedTables.includes(table)));
+      if (selectedTables.includes(table)) button.classList.add("selected");
+      if (data.progression.completedTables.includes(table)) {
+        button.classList.add("completed");
+        button.title = `Tafel van ${table} is voltooid`;
+      }
+      button.addEventListener("click", () => toggleTable(table));
+      tablePicker.append(button);
+    });
+    updateSetup();
+  }
+
+  function toggleTable(table) {
+    if (mode === "single") {
+      selectedTables = [table];
+    } else if (selectedTables.includes(table)) {
+      if (selectedTables.length === 1) {
+        showToast("Kies minstens één tafel voor je mix.");
+        return;
+      }
+      selectedTables = selectedTables.filter((item) => item !== table);
+    } else {
+      selectedTables = [...selectedTables, table].sort((a, b) => a - b);
+    }
+    renderTablePicker();
+  }
+
+  function updateSetup() {
+    $("#table-instruction").textContent = mode === "single" ? "KIES JE TAFEL" : "KIES JE TAFELS";
+    $("#selection-hint").textContent = mode === "single"
+      ? "Kies 1 tafel"
+      : `${selectedTables.length} tafels gekozen`;
+    $("#single-options").hidden = mode !== "single";
+    $("#time-summary").textContent = `${data.settings.seconds} seconden`;
+  }
+
+  function renderStats() {
+    $("#tables-completed").textContent = String(data.progression.completedTables.length);
+    $("#cars-collected").textContent = String(Object.keys(data.progression.cars).length);
+    $("#garage-count").textContent = String(Object.keys(data.progression.cars).length);
+  }
+
+  function showView(name) {
+    $$(".view").forEach((view) => {
+      const selected = view.id === `${name}-view`;
+      view.classList.toggle("active", selected);
+      view.hidden = !selected;
+    });
+    $$(".nav-button[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
+    if (name === "garage") renderGarage();
+    if (name === "settings") {
+      timeSelect.value = String(data.settings.seconds);
+      advanceSelect.value = data.settings.advanceMode;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function shuffled(items) {
+    const result = [...items];
+    for (let index = result.length - 1; index > 0; index -= 1) {
+      const target = Math.floor(Math.random() * (index + 1));
+      [result[index], result[target]] = [result[target], result[index]];
+    }
+    return result;
+  }
+
+  function createQuestions() {
+    if (mode === "single") {
+      const factors = sequence === "ordered" ? TABLES : shuffled(TABLES);
+      return factors.map((factor) => ({ table: selectedTables[0], factor }));
+    }
+    return Array.from({ length: 10 }, () => ({
+      table: selectedTables[Math.floor(Math.random() * selectedTables.length)],
+      factor: Math.floor(Math.random() * 10) + 1
+    }));
+  }
+
+  function startSession() {
+    if (selectedTables.length < (mode === "mixed" ? 2 : 1)) {
+      showToast("Kies minstens twee tafels voor een gemengde oefening.");
+      return;
+    }
+    window.clearInterval(intervalId);
+    data.session = {
+      status: "active",
+      mode,
+      tables: [...selectedTables],
+      questions: createQuestions(),
+      index: 0,
+      correct: 0,
+      feedback: null,
+      deadline: Date.now() + data.settings.seconds * 1000
+    };
+    saveData();
+    renderSession();
+    sessionPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+    focusAnswer();
+  }
+
+  function currentQuestion() {
+    return data.session.questions[data.session.index];
+  }
+
+  function focusAnswer() {
+    const input = $(".answer-input", sessionPanel);
+    if (input) input.focus({ preventScroll: true });
+  }
+
+  function renderParts() {
+    return `<span class="parts-list" aria-label="${data.session.correct} van 10 onderdelen verdiend">${
+      Array.from({ length: 10 }, (_, index) =>
+        `<span class="part-dot${index < data.session.correct ? " earned" : ""}" title="${PARTS[index].name}" aria-label="${PARTS[index].name}${index < data.session.correct ? " verdiend" : ""}"><img src="./assets/parts/${PARTS[index].image}" alt="" loading="lazy"></span>`
+      ).join("")
+    }</span>`;
+  }
+
+  function renderSession() {
+    window.clearInterval(intervalId);
+    const session = data.session;
+    if (!session) {
+      sessionPanel.hidden = true;
+      sessionPanel.innerHTML = "";
+      return;
+    }
+    sessionPanel.hidden = false;
+    if (session.status === "complete" || session.status === "failed") {
+      renderSessionResult();
+      return;
+    }
+    if (session.index >= session.questions.length) {
+      finishSession();
+      return;
+    }
+    const question = currentQuestion();
+    const mixed = session.mode === "mixed";
+    sessionPanel.innerHTML = `
+      <div class="session-top">
+        <div><p class="eyebrow">${mixed ? "GEMENGDE RACE" : `TAFEL VAN ${question.table}`}</p>
+          <h3>Geef maar gas!</h3></div>
+        <div class="session-counter">Som ${session.index + 1} van 10</div>
+        <span class="timer-pill" id="timer-pill" aria-live="off"></span>
+      </div>
+      <div class="question-card">
+        <div class="question-label">${mixed ? `TAFEL VAN ${question.table}` : "LOS DE SOM OP"}</div>
+        <div class="question-equation">${question.table} <span>×</span> ${question.factor} <span>=</span> ?</div>
+        <form class="answer-form" id="answer-form">
+          <label class="visually-hidden" for="answer-input">Jouw antwoord</label>
+          <input id="answer-input" class="answer-input" type="number" inputmode="numeric" min="0" max="100" step="1" autocomplete="off" required>
+          <button class="button button-primary answer-submit" type="submit">Controleer <span aria-hidden="true">→</span></button>
+        </form>
+      </div>
+      <div class="feedback-slot"></div>
+      <div class="session-meta">
+        <span>${mixed ? "Oefen alle tafels door elkaar" : "Auto-onderdelen"}</span>
+        ${mixed ? `<span>${session.correct} goed</span>` : renderParts()}
+      </div>`;
+    $("#answer-form", sessionPanel).addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = $("#answer-input", sessionPanel);
+      if (!input.value.trim()) {
+        input.reportValidity();
+        return;
+      }
+      submitAnswer(Number(input.value));
+    });
+    if (session.feedback) {
+      renderFeedback();
+      return;
+    }
+    if (Date.now() >= session.deadline) {
+      submitAnswer(null);
+      return;
+    }
+    updateTimer();
+    intervalId = window.setInterval(updateTimer, 200);
+  }
+
+  function updateTimer() {
+    const session = data.session;
+    const pill = $("#timer-pill", sessionPanel);
+    if (!session || session.status !== "active" || session.feedback || !pill) return;
+    const remaining = Math.max(0, Math.ceil((session.deadline - Date.now()) / 1000));
+    pill.textContent = `◷ ${remaining} sec`;
+    pill.classList.toggle("urgent", remaining <= 3);
+    if (remaining <= 0) submitAnswer(null);
+  }
+
+  function submitAnswer(value) {
+    const session = data.session;
+    if (!session || session.status !== "active" || session.feedback) return;
+    window.clearInterval(intervalId);
+    if (Date.now() >= session.deadline) value = null;
+    const question = currentQuestion();
+    const answer = question.table * question.factor;
+    const correct = value === answer;
+    if (correct) session.correct += 1;
+    session.feedback = { correct, answer, timedOut: value === null };
+    saveData();
+    if (data.settings.advanceMode === "auto") {
+      const feedback = { ...session.feedback, table: question.table, factor: question.factor };
+      nextQuestion();
+      const slot = $(".feedback-slot", sessionPanel);
+      if (slot) {
+        slot.innerHTML = feedbackMarkup(feedback, `${feedback.table} × ${feedback.factor} = ${feedback.answer}. `);
+      } else {
+        showToast(feedbackText(feedback));
+      }
+    } else {
+      renderFeedback();
+    }
+  }
+
+  function feedbackText(feedback) {
+    return feedback.correct
+      ? "Helemaal goed! Lekker gerekend!"
+      : feedback.timedOut
+        ? `De tijd is om! Het juiste antwoord is ${feedback.answer}.`
+        : `Bijna! Het juiste antwoord is ${feedback.answer}.`;
+  }
+
+  function feedbackMarkup(feedback, prefix = "") {
+    return `<div class="feedback ${feedback.correct ? "correct" : "incorrect"}" role="status">
+      <span aria-hidden="true">${feedback.correct ? "✓" : feedback.timedOut ? "◷" : "↻"}</span>${prefix}${feedbackText(feedback)}
+    </div>`;
+  }
+
+  function renderFeedback() {
+    const session = data.session;
+    const feedback = session.feedback;
+    const slot = $(".feedback-slot", sessionPanel);
+    slot.innerHTML = `
+      ${feedbackMarkup(feedback)}
+      <div class="next-row"><button id="next-button" class="button button-primary" type="button">Volgende <span aria-hidden="true">→</span></button></div>`;
+    const meta = $(".session-meta", sessionPanel);
+    if (meta) meta.innerHTML = `<span>${session.mode === "mixed" ? "Oefen alle tafels door elkaar" : "Auto-onderdelen"}</span>${session.mode === "mixed" ? `<span>${session.correct} goed</span>` : renderParts()}`;
+    $("#next-button", sessionPanel).addEventListener("click", nextQuestion);
+    $("#next-button", sessionPanel).focus();
+  }
+
+  function nextQuestion() {
+    const session = data.session;
+    if (!session || !session.feedback) return;
+    session.index += 1;
+    session.feedback = null;
+    if (session.index === session.questions.length) {
+      finishSession();
+      return;
+    }
+    session.deadline = Date.now() + data.settings.seconds * 1000;
+    saveData();
+    renderSession();
+    focusAnswer();
+  }
+
+  function finishSession() {
+    const session = data.session;
+    if (!session) return;
+    window.clearInterval(intervalId);
+    if (session.correct === 10) {
+      session.status = "complete";
+      if (session.mode === "single") {
+        const table = session.tables[0];
+        if (!data.progression.completedTables.includes(table)) {
+          data.progression.completedTables.push(table);
+          data.progression.completedTables.sort((a, b) => a - b);
+        }
+        if (!Number.isInteger(data.progression.cars[String(table)])) {
+          session.carIndex = Math.floor(Math.random() * CARS.length);
+          data.progression.cars[String(table)] = session.carIndex;
+          session.rewardEarned = true;
+        } else {
+          session.carIndex = Number(data.progression.cars[String(table)]);
+          session.rewardEarned = false;
+        }
+      }
+    } else {
+      session.status = "failed";
+    }
+    saveData();
+    renderStats();
+    renderTablePicker();
+    renderSessionResult();
+  }
+
+  function renderSessionResult() {
+    const session = data.session;
+    const succeeded = session.status === "complete";
+    const car = succeeded && session.mode === "single" ? CARS[session.carIndex] : null;
+    const resultTitle = succeeded ? "Wat een topprestatie!" :
+      session.mode === "mixed" ? "Goed geoefend!" : "Deze auto is nog niet af";
+    const resultMessage = succeeded
+      ? session.mode === "mixed"
+        ? "Je hebt alle 10 gemengde sommen goed! Kies één tafel om een auto te verdienen."
+        : session.rewardEarned
+          ? `Je hebt alle 10 sommen goed! ${car.name} is toegevoegd aan je garage.`
+          : `Tafel ${session.tables[0]} was al voltooid — je hebt hem opnieuw foutloos geoefend.`
+      : session.mode === "mixed"
+        ? `Je had ${session.correct} van de 10 sommen goed. Probeer de gemengde oefening nog eens!`
+        : `Je had ${session.correct} van de 10 sommen goed. De onderdelen zijn weer opgeborgen. Probeer de tafel nog eens!`;
+    sessionPanel.innerHTML = `
+      <div class="session-result">
+        <div class="result-emoji${succeeded ? "" : " retry"}" aria-hidden="true">${succeeded ? "🏁" : session.mode === "mixed" ? "💪" : "🔧"}</div>
+        <p class="eyebrow">${succeeded ? "RACE VOLTOOID" : "NIEUWE RONDE"}</p>
+        <h3>${resultTitle}</h3>
+        <p>${resultMessage}</p>
+        ${succeeded && car ? `<div class="result-car"><div class="car-scene completed-car"></div></div>` : ""}
+        <button id="retry-button" class="button button-primary" type="button">${succeeded ? "Nog een race" : "Probeer opnieuw"} <span aria-hidden="true">→</span></button>
+      </div>`;
+    if (succeeded && car) {
+      CarViewer.create($(".car-scene", sessionPanel), car, session.carIndex, { rotate: true, assemble: true });
+    }
+    $("#retry-button", sessionPanel).addEventListener("click", () => {
+      data.session = null;
+      saveData();
+      renderSession();
+      startSession();
+    });
+    renderStats();
+  }
+
+  function renderGarage() {
+    const content = $("#garage-content");
+    const owned = Object.entries(data.progression.cars)
+      .map(([table, carIndex]) => ({ table: Number(table), car: CARS[carIndex], carIndex }))
+      .filter((entry) => entry.car)
+      .sort((a, b) => a.table - b.table);
+    if (!owned.length) {
+      content.innerHTML = `
+        <div class="garage-empty">
+          <div class="empty-garage-icon" aria-hidden="true">🏎️</div>
+          <h2>Je garage is nog leeg</h2>
+          <p>Reken alle 10 sommen van een tafel goed en een gloednieuwe auto staat hier op je te wachten.</p>
+          <button class="button button-primary" id="garage-practice" type="button">Naar oefenen <span aria-hidden="true">→</span></button>
+        </div>`;
+      $("#garage-practice").addEventListener("click", () => showView("practice"));
+    } else {
+      content.innerHTML = `<div class="garage-grid">${owned.map(({ table, car, carIndex }, index) => `
+        <article class="garage-car-card">
+          <div class="garage-car-stage">
+            <div class="car-shadow"></div><div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
+          </div>
+          <div class="garage-card-copy"><div><h2>${car.name}</h2><p>Verdiend met de tafel van ${table}</p></div><span class="car-badge">#${String(index + 1).padStart(2, "0")}</span></div>
+          <p class="car-hint">Sleep om te draaien of tik op de deur of motorkap.</p>
+          <div class="car-controls" aria-label="Bediening van ${car.name}">
+            <button class="car-control" type="button" data-car-action="door" aria-pressed="false">Open deur</button>
+            <button class="car-control" type="button" data-car-action="hood" aria-pressed="false">Open motorkap</button>
+            <button class="car-control" type="button" data-car-action="lights" aria-pressed="false">Lichten</button>
+            <button class="car-control" type="button" data-car-action="indicators" aria-pressed="false">Knipperlicht</button>
+            <button class="car-control" type="button" data-car-action="rotate" aria-pressed="false">Draai auto</button>
+          </div>
+        </article>`).join("")}</div>`;
+      $$(".garage-car-card", content).forEach((card) => {
+        const scene = $(".car-scene", card);
+        const index = Number(scene.dataset.carIndex);
+        const viewer = CarViewer.create(scene, CARS[index], index, {
+          interactive: true,
+          onAction: (action, forced) => {
+            const button = $(`[data-car-action="${action}"]`, card);
+            if (forced === undefined || (button.getAttribute("aria-pressed") === "true") !== forced) button.click();
+          }
+        });
+        $$(".car-control", card).forEach((button) => button.addEventListener("click", () => {
+          const action = button.dataset.carAction;
+          const on = button.getAttribute("aria-pressed") !== "true";
+          button.setAttribute("aria-pressed", String(on));
+          button.textContent = controlLabel(action, on);
+          CarViewer.setAction(viewer, action, on);
+        }));
+      });
+    }
+    const catalog = CARS.map((car, index) => `
+      <div class="catalog-card"><div class="catalog-swatch"><div class="car-scene" data-car-index="${index}"></div></div>
+      <div><strong>${car.name}</strong><small>${Object.values(data.progression.cars).includes(index) ? "In je verzameling" : "Nog te verdienen"}</small></div></div>`).join("");
+    content.insertAdjacentHTML("beforeend", `
+      <h2 class="catalog-title">De hele racefamilie</h2>
+      <p class="catalog-subtitle">Ontdek 11 uitvoeringen van vier verschillende sportauto's.</p>
+      <div class="catalog-grid">${catalog}</div>`);
+    $$(".catalog-swatch .car-scene", content).forEach((scene) => {
+      const index = Number(scene.dataset.carIndex);
+      CarViewer.create(scene, CARS[index], index);
+    });
+  }
+
+  function controlLabel(action, active) {
+    const labels = {
+      door: ["Open deur", "Sluit deur"],
+      hood: ["Open motorkap", "Sluit motorkap"],
+      lights: ["Lichten", "Lichten aan"],
+      indicators: ["Knipperlicht", "Knipperlicht aan"],
+      rotate: ["Draai auto", "Stop draaien"]
+    };
+    return labels[action][Number(active)];
+  }
+
+  function resetProgress() {
+    if (!window.confirm("Weet je zeker dat je de voortgang van alle tafels wilt wissen?")) return;
+    data.progression.completedTables = [];
+    saveData();
+    renderStats();
+    renderTablePicker();
+    showToast("De voortgang per tafel is gewist.");
+  }
+
+  function resetSettings() {
+    if (!window.confirm("De standaardinstellingen worden hersteld. Doorgaan?")) return;
+    data.settings = { seconds: 7, advanceMode: "auto" };
+    timeSelect.value = "7";
+    advanceSelect.value = "auto";
+    saveData();
+    updateSetup();
+    showToast("De instellingen zijn hersteld.");
+  }
+
+  function resetRewards() {
+    if (!window.confirm("Weet je zeker dat je alle verzamelde auto's en beloningen wilt wissen?")) return;
+    data.progression.cars = {};
+    saveData();
+    renderStats();
+    renderTablePicker();
+    showToast("Je verzameling en beloningen zijn gewist.");
+  }
+
+  function resetSession() {
+    if (!data.session) {
+      showToast("Er is geen lopende oefening om te wissen.");
+      return;
+    }
+    if (!window.confirm("Je lopende oefening en onderdelen worden gewist. Doorgaan?")) return;
+    window.clearInterval(intervalId);
+    data.session = null;
+    saveData();
+    renderSession();
+    showToast("De lopende oefening is gewist.");
+  }
+
+  function resetAll() {
+    if (!window.confirm("Alles wissen? Je instellingen, voortgang, beloningen en auto's worden verwijderd.")) return;
+    window.clearInterval(intervalId);
+    data = defaultData();
+    saveData();
+    selectedTables = [1];
+    sequence = "ordered";
+    mode = "single";
+    $$(".mode-button").forEach((button) => button.classList.toggle("selected", button.dataset.mode === mode));
+    $$(".sequence-button").forEach((button) => button.classList.toggle("selected", button.dataset.sequence === sequence));
+    timeSelect.value = "7";
+    advanceSelect.value = "auto";
+    renderTablePicker();
+    renderStats();
+    renderSession();
+    showToast("Alle gegevens zijn gewist.");
+  }
+
+  function restoreSession() {
+    if (!data.session) return;
+    mode = data.session.mode;
+    selectedTables = [...data.session.tables];
+    $$(".mode-button").forEach((button) => button.classList.toggle("selected", button.dataset.mode === mode));
+    renderTablePicker();
+    renderSession();
+    if (data.session.status === "active" && !data.session.feedback) {
+      if (Date.now() >= data.session.deadline) submitAnswer(null);
+      else focusAnswer();
+    }
+  }
+
+  $$(".nav-button[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
+  $$(".mode-button").forEach((button) => button.addEventListener("click", () => {
+    mode = button.dataset.mode;
+    selectedTables = mode === "single" ? [selectedTables[0] || 1] : [...new Set([...selectedTables, selectedTables[0] || 1])].sort((a, b) => a - b);
+    $$(".mode-button").forEach((item) => item.classList.toggle("selected", item === button));
+    renderTablePicker();
+  }));
+  $$(".sequence-button").forEach((button) => button.addEventListener("click", () => {
+    sequence = button.dataset.sequence;
+    $$(".sequence-button").forEach((item) => item.classList.toggle("selected", item === button));
+  }));
+  startButton.addEventListener("click", startSession);
+  timeSelect.addEventListener("change", () => {
+    data.settings.seconds = validSeconds(Number(timeSelect.value));
+    saveData();
+    updateSetup();
+  });
+  advanceSelect.addEventListener("change", () => {
+    data.settings.advanceMode = advanceSelect.value === "manual" ? "manual" : "auto";
+    saveData();
+  });
+  $("#reset-progress").addEventListener("click", resetProgress);
+  $("#reset-settings").addEventListener("click", resetSettings);
+  $("#reset-rewards").addEventListener("click", resetRewards);
+  $("#reset-session").addEventListener("click", resetSession);
+  $("#reset-all").addEventListener("click", resetAll);
+
+  renderStats();
+  CarViewer.create($("#hero-car"), CARS[0], 0, { rotate: true });
+  timeSelect.value = String(data.settings.seconds);
+  advanceSelect.value = data.settings.advanceMode;
+  renderTablePicker();
+  restoreSession();
+})();

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f8ff">
+    <meta name="description" content="Oefen de tafels en bouw je eigen verzameling fantasieauto's.">
+    <title>RekenRacers — oefenen wordt racen</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./assets/models/model-data.js" defer></script>
+    <script src="./vendor/car-viewer.js" defer></script>
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#home" aria-label="RekenRacers startpagina">
+          <span class="brand-mark" aria-hidden="true">R</span>
+          <span>Reken<span class="brand-accent">Racers</span></span>
+        </a>
+        <nav class="main-nav" aria-label="Hoofdnavigatie">
+          <button class="nav-button active" type="button" data-view="practice">Oefenen</button>
+          <button class="nav-button" type="button" data-view="garage">Mijn garage <span id="garage-count" class="nav-count">0</span></button>
+          <button class="nav-button settings-nav" type="button" data-view="settings" aria-label="Instellingen">Instellingen</button>
+        </nav>
+      </header>
+
+      <main>
+        <section id="practice-view" class="view active" aria-labelledby="welcome-title">
+          <div class="welcome hero-card">
+            <div class="hero-copy">
+              <p class="eyebrow"><span class="eyebrow-dot"></span> Klaar voor de start?</p>
+              <h1 id="welcome-title">Oefenen wordt <span>racen.</span></h1>
+              <p class="hero-description">Reken sommen goed uit, verzamel auto-onderdelen en bouw je eigen racewagen.</p>
+              <div class="hero-stats">
+                <div><strong id="tables-completed">0</strong><span>tafels klaar</span></div>
+                <div class="stat-divider"></div>
+                <div><strong id="cars-collected">0</strong><span>auto's in je garage</span></div>
+              </div>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+              <span class="hero-spark spark-one">✦</span>
+              <span class="hero-spark spark-two">✦</span>
+              <div class="hero-track"></div>
+              <div id="hero-car" class="hero-3d-car"></div>
+              <span class="hero-speed">VROEM!</span>
+            </div>
+          </div>
+
+          <div class="section-heading">
+            <div><p class="eyebrow">JOUW OEFENING</p><h2>Kies je race</h2></div>
+            <span class="step-label"><span>1</span> Kies &nbsp;·&nbsp; <span>2</span> Reken &nbsp;·&nbsp; <span>3</span> Verzamel</span>
+          </div>
+
+          <div class="mode-switch" role="group" aria-label="Soort oefening">
+            <button type="button" class="mode-button selected" data-mode="single">
+              <span class="mode-icon">1×</span><span><strong>Eén tafel</strong><small>Focus op één tafel</small></span>
+            </button>
+            <button type="button" class="mode-button" data-mode="mixed">
+              <span class="mode-icon mixed-icon">✳</span><span><strong>Door elkaar</strong><small>Mix jouw tafels · oefenen zonder auto-onderdelen</small></span>
+            </button>
+          </div>
+
+          <div class="setup-card">
+            <div class="setup-header">
+              <div><p class="eyebrow" id="table-instruction">KIES JE TAFEL</p><h3>Waar gaan we mee racen?</h3></div>
+              <span class="selection-hint" id="selection-hint">Kies 1 tafel</span>
+            </div>
+            <div id="table-picker" class="table-picker" aria-label="Kies tafels"></div>
+            <div class="setup-options" id="single-options">
+              <div class="option-copy"><strong>Volgorde</strong><span>Kies hoe de sommen verschijnen</span></div>
+              <div class="segmented-control" role="group" aria-label="Volgorde van de sommen">
+                <button type="button" class="sequence-button selected" data-sequence="ordered">Op volgorde</button>
+                <button type="button" class="sequence-button" data-sequence="random">Willekeurig</button>
+              </div>
+            </div>
+            <div class="setup-footer">
+              <p><span class="tiny-clock" aria-hidden="true">◷</span> Je krijgt <strong id="time-summary">7 seconden</strong> per som</p>
+              <button id="start-button" class="button button-primary" type="button">Start de race <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+
+          <section id="session-panel" class="session-panel" hidden aria-live="polite"></section>
+          <p class="privacy-note"><span aria-hidden="true">🔒</span> Je voortgang wordt veilig op dit apparaat bewaard.</p>
+        </section>
+
+        <section id="garage-view" class="view" aria-labelledby="garage-title" hidden>
+          <div class="page-heading">
+            <p class="eyebrow">JOUW VERZAMELING</p>
+            <h1 id="garage-title">Mijn garage <span class="heading-spark">✦</span></h1>
+            <p>Elke auto heb je verdiend door een tafel foutloos te oefenen. Tik op een auto om hem te bekijken.</p>
+          </div>
+          <div id="garage-content"></div>
+        </section>
+
+        <section id="settings-view" class="view" aria-labelledby="settings-title" hidden>
+          <div class="page-heading">
+            <p class="eyebrow">MAAK HET JOUW RACE</p>
+            <h1 id="settings-title">Instellingen</h1>
+            <p>Pas de oefening aan of beheer je opgeslagen gegevens.</p>
+          </div>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div><h2>Bedenktijd</h2><p>Hoeveel seconden krijg je per som?</p></div>
+              <label class="time-setting"><span class="visually-hidden">Bedenktijd in seconden</span>
+                <select id="time-select" aria-label="Bedenktijd">
+                  <option value="3">3 seconden</option><option value="4">4 seconden</option>
+                  <option value="5">5 seconden</option><option value="6">6 seconden</option>
+                  <option value="7">7 seconden</option><option value="8">8 seconden</option>
+                  <option value="9">9 seconden</option><option value="10">10 seconden</option>
+                  <option value="11">11 seconden</option><option value="12">12 seconden</option>
+                  <option value="13">13 seconden</option><option value="14">14 seconden</option>
+                  <option value="15">15 seconden</option>
+                </select>
+              </label>
+            </div>
+            <div class="settings-row">
+              <div><h2>Volgende som</h2><p>Ga meteen door of druk zelf op Volgende.</p></div>
+              <label class="time-setting"><span class="visually-hidden">Doorgaan naar de volgende som</span>
+                <select id="advance-select">
+                  <option value="auto">Meteen doorgaan</option>
+                  <option value="manual">Zelf op Volgende drukken</option>
+                </select>
+              </label>
+            </div>
+            <div class="settings-row">
+              <div><h2>Instellingen herstellen</h2><p>Herstel de standaardinstellingen.</p></div>
+              <button id="reset-settings" class="button button-quiet" type="button">Herstel instellingen</button>
+            </div>
+            <div class="settings-row">
+              <div><h2>Voortgang per tafel</h2><p>Wis welke tafels je hebt afgerond.</p></div>
+              <button id="reset-progress" class="button button-quiet" type="button">Wis voortgang</button>
+            </div>
+            <div class="settings-row">
+              <div><h2>Beloningen en auto's</h2><p>Leeg je verzameling en verdiende beloningen.</p></div>
+              <button id="reset-rewards" class="button button-quiet" type="button">Wis verzameling</button>
+            </div>
+            <div class="settings-row">
+              <div><h2>Lopende oefening</h2><p>Stop de oefening en wis alle onderdelen in aanbouw.</p></div>
+              <button id="reset-session" class="button button-quiet" type="button">Wis oefening</button>
+            </div>
+            <div class="settings-row settings-row-last">
+              <div><h2>Alles wissen</h2><p>Verwijder instellingen, voortgang, beloningen en auto's.</p></div>
+              <button id="reset-all" class="button button-danger" type="button">Wis alles</button>
+            </div>
+          </div>
+          <p class="storage-note">Alle gegevens blijven in de opslag van deze browser en worden niet naar een server verstuurd.</p>
+        </section>
+      </main>
+      <footer class="footer"><span>RekenRacers</span><span>Gemaakt om te leren. Gebouwd om te racen. <b>✦</b></span></footer>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

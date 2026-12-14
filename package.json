@@ -1,0 +1,15 @@
+{
+  "name": "rekenracers",
+  "private": true,
+  "version": "1.0.0",
+  "description": "RekenRacers browserapp",
+  "scripts": {
+    "build": "node scripts/build-model-data.cjs && esbuild car-viewer.js --bundle --minify --outfile=vendor/car-viewer.js"
+  },
+  "dependencies": {
+    "three": "0.160.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}
