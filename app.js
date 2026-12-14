@@ -25,7 +25,8 @@
   ];
 
   const defaultData = () => ({
-    settings: { seconds: 7, advanceMode: "auto" },
+    settings: { seconds: 7, advanceMode: "auto", sequence: "ordered" },
+    practice: { mode: "single", lastTable: 1, selectedTables: [1] },
     progression: { completedTables: [], cars: {}, mixedCars: [] },
     session: null
   });
@@ -38,7 +39,13 @@
       return {
         settings: {
           seconds: validSeconds(parsed.settings?.seconds),
-          advanceMode: parsed.settings?.advanceMode === "manual" ? "manual" : "auto"
+          advanceMode: parsed.settings?.advanceMode === "manual" ? "manual" : "auto",
+          sequence: parsed.settings?.sequence === "random" ? "random" : "ordered"
+        },
+        practice: {
+          mode: parsed.practice?.mode === "mixed" ? "mixed" : "single",
+          lastTable: TABLES.includes(parsed.practice?.lastTable) ? parsed.practice.lastTable : 1,
+          selectedTables: validSelectedTables(parsed.practice?.selectedTables)
         },
         progression: {
           completedTables: Array.isArray(parsed.progression?.completedTables)
@@ -64,6 +71,12 @@
     return Number.isInteger(seconds) && seconds >= 3 && seconds <= 15 ? seconds : 7;
   }
 
+  function validSelectedTables(tables) {
+    if (!Array.isArray(tables)) return [1];
+    const validTables = [...new Set(tables.filter((table) => TABLES.includes(table)))].sort((a, b) => a - b);
+    return validTables.length ? validTables : [1];
+  }
+
   function isValidSession(session) {
     return session && ["active", "complete", "failed"].includes(session.status) &&
       Array.isArray(session.questions) && session.questions.length === 10 &&
@@ -86,9 +99,9 @@
   }
 
   let data = loadData();
-  let mode = "single";
-  let selectedTables = [1];
-  let sequence = "ordered";
+  let mode = data.practice.mode;
+  let selectedTables = validSelectedTables(data.practice.selectedTables);
+  let sequence = data.settings.sequence;
   let intervalId = null;
   let toastId = null;
 
@@ -107,6 +120,16 @@
       console.error("Voortgang kon niet worden opgeslagen.", error);
       showToast("Opslaan is niet gelukt. Controleer de opslagruimte van je browser.");
     }
+  }
+
+  function savePracticeSelection() {
+    data.practice = {
+      mode,
+      lastTable: mode === "single" ? selectedTables[0] : data.practice.lastTable,
+      selectedTables: [...selectedTables]
+    };
+    data.settings.sequence = sequence;
+    saveData();
   }
 
   function showToast(message) {
@@ -149,6 +172,8 @@
     } else {
       selectedTables = [...selectedTables, table].sort((a, b) => a - b);
     }
+    data.practice.lastTable = mode === "single" ? table : selectedTables[selectedTables.length - 1];
+    savePracticeSelection();
     renderTablePicker();
     $(`[data-table="${table}"]`, tablePicker).focus({ preventScroll: true });
   }
@@ -555,9 +580,11 @@
 
   function resetSettings() {
     if (!window.confirm("De standaardinstellingen worden hersteld. Doorgaan?")) return;
-    data.settings = { seconds: 7, advanceMode: "auto" };
+    data.settings = { seconds: 7, advanceMode: "auto", sequence: "ordered" };
     timeSelect.value = "7";
     advanceSelect.value = "auto";
+    sequence = "ordered";
+    updateChoiceButtons();
     saveData();
     updateSetup();
     showToast("De instellingen zijn hersteld.");
@@ -591,9 +618,9 @@
     window.clearInterval(intervalId);
     data = defaultData();
     saveData();
-    selectedTables = [1];
-    sequence = "ordered";
-    mode = "single";
+    selectedTables = [...data.practice.selectedTables];
+    sequence = data.settings.sequence;
+    mode = data.practice.mode;
     updateChoiceButtons();
     timeSelect.value = "7";
     advanceSelect.value = "auto";
@@ -623,12 +650,16 @@
   $$(".nav-button[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   $$(".mode-button").forEach((button) => button.addEventListener("click", () => {
     mode = button.dataset.mode;
-    selectedTables = mode === "single" ? [selectedTables[0] || 1] : [...new Set([...selectedTables, selectedTables[0] || 1])].sort((a, b) => a - b);
+    selectedTables = mode === "single"
+      ? [data.practice.lastTable || selectedTables[0] || 1]
+      : validSelectedTables([...selectedTables, data.practice.lastTable || selectedTables[0] || 1]);
+    savePracticeSelection();
     updateChoiceButtons();
     renderTablePicker();
   }));
   $$(".sequence-button").forEach((button) => button.addEventListener("click", () => {
     sequence = button.dataset.sequence;
+    savePracticeSelection();
     updateChoiceButtons();
   }));
   startButton.addEventListener("click", startSession);

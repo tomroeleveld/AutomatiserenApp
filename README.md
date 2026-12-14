@@ -40,4 +40,5 @@ De oorspronkelijke modellen zijn aangepast door kleuren en bediening toe te voeg
 - Alleen 10 goede antwoorden in één tafelrace voltooien de tafel en belonen een willekeurig gekozen auto.
 - De bedenktijd is instelbaar van 3 t/m 15 seconden en staat standaard op 7 seconden.
 - Na een antwoord verschijnt standaard direct de volgende som, met feedback op het vorige antwoord. Via **Instellingen** kun je kiezen om zelf op **Volgende** te drukken.
+- De gekozen volgorde, laatst gekozen tafel en geselecteerde tafels voor een gemengde oefening worden in de browser onthouden.
 - Instellingen, voortgang, beloningen en een lopende sessie kunnen afzonderlijk worden gewist via **Instellingen**.
