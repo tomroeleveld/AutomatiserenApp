@@ -563,7 +563,7 @@
       content.innerHTML = `<div class="garage-grid">${displayed.map(({ table, car, carIndex, garageIndex }) => `
         <article class="garage-car-card" data-garage-index="${garageIndex}">
           <div class="garage-car-stage bg-${backgroundFor(garageIndex)}" style="--stage-accent: ${car.color}">
-            <div class="car-shadow"></div><div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
+            <div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
           </div>
           <div class="garage-card-copy"><div><h2>${car.name}</h2><p>${table === null ? "Verdiend met tafels door elkaar" : `Verdiend met de tafel van ${table}`}</p></div><span class="car-badge">#${String(garageIndex + 1).padStart(2, "0")}</span></div>
           <p class="car-hint">Veeg over de auto om te draaien. Tik op een deur of de motorkap om die te openen.</p>

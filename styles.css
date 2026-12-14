@@ -168,7 +168,6 @@ h1, h2, h3, p { margin-top: 0; }
 .garage-bench::before { content:""; position:absolute; left:10%; right:10%; bottom:-16px; height:18px; border-left:4px solid #4f5c69; border-right:4px solid #4f5c69; }
 .garage-tire-rack { position:absolute; z-index:2; right:3%; bottom:43%; width:46px; height:58px; border:3px solid #596675; border-radius:5px; background: repeating-linear-gradient(0deg,#25313a 0 10px,#5a6671 11px 12px); transform:skewY(-3deg); opacity:.82; }
 .garage-car-stage .car-scene { z-index:3; }
-.garage-car-stage .car-shadow { z-index:2; }
 .garage-car-stage.bg-showroom { background:linear-gradient(145deg,#edf2f7 0%,#d8e0e8 52%,#bfc8d3 100%); }
 .garage-car-stage.bg-showroom .garage-back-wall { background:linear-gradient(135deg,#f6f8fa,#ccd5df); }
 .garage-car-stage.bg-showroom .garage-door { background:linear-gradient(145deg,#263a4d,#111b25); border-color:#8997a5; }
@@ -189,7 +188,6 @@ h1, h2, h3, p { margin-top: 0; }
 .car-canvas { display: block; width: 100%; height: 100%; }
 .car-canvas.interactive { cursor: grab; touch-action: none; }.car-canvas.interactive:active { cursor: grabbing; }
 .car-error { padding: 8px; color: #aa4052; font-size: 11px; }
-.car-shadow { position: absolute; bottom: 29px; width: 220px; height: 19px; border-radius: 50%; background: #38487e1e; filter: blur(8px); }
 .result-car { width: min(440px, 100%); }.result-car .car-scene { width: 100%; height: 240px; }
 .garage-card-copy { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 11px; }
 .car-hint { margin: -4px 16px 11px; color: var(--muted); font-size: 10px; }

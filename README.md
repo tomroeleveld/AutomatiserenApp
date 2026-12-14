@@ -20,7 +20,7 @@ Open daarna `http://localhost:8000`.
 
 De gebruikte paden zijn relatief, zodat de app in de repository-root en vanuit een GitHub Pages-projectpad werkt.
 
-Three.js en de modellen zijn lokaal meegeleverd, zodat de app ook zonder internet en zonder buildstap werkt. Voor 3D-weergave is een browser met WebGL nodig. De auto's in de garage zijn met slepen te draaien; de knoppen bedienen de deuren, motorkap, lichten en knipperlichten. Bij wijzigingen aan `car-viewer.js` of de GLB-modellen bouw je de gebundelde viewer en modelgegevens opnieuw met `npm install` en `npm run build`.
+Three.js en de modellen zijn lokaal meegeleverd, zodat de app ook zonder internet en zonder buildstap werkt. Voor 3D-weergave is een browser met WebGL nodig. De auto's in de garage zijn met slepen te draaien en weerspiegelen op het draaiplateau; zonder garageachtergrond verschijnt een zachte schaduw. De knoppen bedienen de deuren, motorkap, lichten en knipperlichten. Bij wijzigingen aan `car-viewer.js` of de GLB-modellen bouw je de gebundelde viewer en modelgegevens opnieuw met `npm install` en `npm run build`.
 
 ### Bronnen van de 3D-modellen
 

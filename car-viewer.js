@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 
 (() => {
   const views = new Set();
@@ -25,6 +26,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
   let loader;
   let frame;
   let glowTexture;
+  let shadowTexture;
 
   function initializeRenderer() {
     if (renderer) return;
@@ -297,7 +299,38 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     );
     podiumReflection.rotation.x = -Math.PI / 2;
     podiumReflection.position.y = -0.014;
+    podiumReflection.receiveShadow = true;
     scene.add(podiumReflection);
+
+    const reflection = new Reflector(geometry(new THREE.CircleGeometry(2.5, 64)), {
+      color: "#b2c2cc",
+      textureWidth: 512,
+      textureHeight: 512,
+      multisample: 0,
+      shader: {
+        ...Reflector.ReflectorShader,
+        fragmentShader: `
+          uniform vec3 color;
+          uniform sampler2D tDiffuse;
+          varying vec4 vUv;
+          #include <logdepthbuf_pars_fragment>
+          void main() {
+            #include <logdepthbuf_fragment>
+            vec3 base = texture2DProj(tDiffuse, vUv).rgb;
+            vec3 reflected = mix(2.0 * base * color, 1.0 - 2.0 * (1.0 - base) * (1.0 - color), step(0.5, base));
+            gl_FragColor = vec4(reflected, 0.38);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `
+      }
+    });
+    reflection.rotation.x = -Math.PI / 2;
+    reflection.position.y = -0.013;
+    reflection.material.transparent = true;
+    reflection.material.depthWrite = false;
+    scene.add(reflection);
+    resources.push(reflection);
 
     const backWall = new THREE.Mesh(geometry(new THREE.BoxGeometry(14, 4.8, 0.24)), wallMaterial);
     backWall.position.set(0, 2.25, -4.8);
@@ -357,6 +390,32 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     return resources;
   }
 
+  function addSoftShadow(scene, resources) {
+    if (!shadowTexture) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 128;
+      const context = canvas.getContext("2d");
+      const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gradient.addColorStop(0, "rgba(25, 32, 45, 0.38)");
+      gradient.addColorStop(0.45, "rgba(25, 32, 45, 0.25)");
+      gradient.addColorStop(1, "rgba(25, 32, 45, 0)");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 128, 128);
+      shadowTexture = new THREE.CanvasTexture(canvas);
+      shadowTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    const geometry = new THREE.PlaneGeometry(3.1, 5.4);
+    const material = new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false });
+    const plane = new THREE.Mesh(geometry, material);
+    plane.rotation.x = -Math.PI / 2;
+    const shadow = new THREE.Group();
+    shadow.position.y = -0.02;
+    shadow.add(plane);
+    scene.add(shadow);
+    resources.push(geometry, material);
+    return shadow;
+  }
+
   function create(container, car, index, options = {}) {
     const canvas = document.createElement("canvas");
     canvas.className = "car-canvas";
@@ -383,7 +442,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     scene.add(new THREE.HemisphereLight("#f7fbff", "#7d8798", 2.2));
     const keyLight = new THREE.DirectionalLight("#fffdf7", 3.6);
     keyLight.position.set(3, 7, 5);
-    keyLight.castShadow = true;
+    keyLight.castShadow = Boolean(options.showroom);
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.1;
     keyLight.shadow.camera.far = 20;
@@ -399,19 +458,10 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
     const rimLight = new THREE.DirectionalLight("#ffffff", 1.2);
     rimLight.position.set(-2, 5, -6);
     scene.add(rimLight);
-    const floor = options.showroom ? null : new THREE.Mesh(
-      new THREE.CircleGeometry(4.2, 64),
-      new THREE.ShadowMaterial({ color: "#4b5a7a", opacity: 0.18 })
-    );
-    if (floor) {
-      floor.rotation.x = -Math.PI / 2;
-      floor.position.y = -0.02;
-      floor.receiveShadow = true;
-      scene.add(floor);
-    }
     const environmentResources = options.showroom
       ? addShowroom(scene, car.color, options.showroomMode)
       : [];
+    const softShadow = options.showroom ? null : addSoftShadow(scene, environmentResources);
     const state = {
       container, canvas, scene, camera, context: canvas.getContext("2d"),
       car: null, materials: [], rotating: Boolean(options.rotate),
@@ -420,7 +470,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
       start: performance.now(), dirty: true, onAction: options.onAction,
       variant: variants[index],
       modelKey: variants[index].model,
-      environmentResources
+      environmentResources, softShadow
     };
     views.add(state);
     if (!frame) frame = requestAnimationFrame(renderAll);
@@ -579,6 +629,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
       const rect = state.container.getBoundingClientRect();
       if (!rect.width || !rect.height || rect.bottom < 0 || rect.top > window.innerHeight || !state.car) continue;
       const moving = updateCar(state, now);
+      if (state.softShadow) state.softShadow.rotation.y = state.car.rotation.y;
       if (!state.dirty && !moving && !state.indicatorsOn) continue;
       renderer.setSize(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height)), false);
       state.camera.aspect = rect.width / rect.height;
