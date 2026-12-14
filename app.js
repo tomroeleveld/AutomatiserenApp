@@ -25,7 +25,7 @@
   ];
 
   const defaultData = () => ({
-    settings: { seconds: 7, advanceMode: "auto", sequence: "ordered" },
+    settings: { seconds: 7, advanceMode: "auto", sequence: "ordered", showTimer: false },
     practice: { mode: "single", lastTable: 1, selectedTables: [1] },
     progression: { completedTables: [], cars: {}, mixedCars: [] },
     session: null
@@ -40,7 +40,8 @@
         settings: {
           seconds: validSeconds(parsed.settings?.seconds),
           advanceMode: parsed.settings?.advanceMode === "manual" ? "manual" : "auto",
-          sequence: parsed.settings?.sequence === "random" ? "random" : "ordered"
+          sequence: parsed.settings?.sequence === "random" ? "random" : "ordered",
+          showTimer: parsed.settings?.showTimer === true
         },
         practice: {
           mode: parsed.practice?.mode === "mixed" ? "mixed" : "single",
@@ -112,6 +113,7 @@
   const startButton = $("#start-button");
   const timeSelect = $("#time-select");
   const advanceSelect = $("#advance-select");
+  const timerDisplaySelect = $("#timer-display-select");
 
   function saveData() {
     try {
@@ -206,6 +208,7 @@
     if (name === "settings") {
       timeSelect.value = String(data.settings.seconds);
       advanceSelect.value = data.settings.advanceMode;
+      timerDisplaySelect.value = data.settings.showTimer ? "on" : "off";
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -306,7 +309,7 @@
         <div><p class="eyebrow">${mixed ? "GEMENGDE RACE" : `TAFEL VAN ${question.table}`}</p>
           <h3>Geef maar gas!</h3></div>
         <div class="session-counter">Som ${session.index + 1} van 10</div>
-        <span class="timer-pill" id="timer-pill" aria-live="off"></span>
+        <span class="timer-pill" id="timer-pill" aria-live="off" hidden></span>
       </div>
       <div class="question-card">
         <div class="question-label">${mixed ? `TAFEL VAN ${question.table}` : "LOS DE SOM OP"}</div>
@@ -345,8 +348,9 @@
     const pill = $("#timer-pill", sessionPanel);
     if (!session || session.status !== "active" || session.feedback || !pill) return;
     const remaining = Math.max(0, Math.ceil((session.deadline - Date.now()) / 1000));
+    pill.hidden = !data.settings.showTimer;
     pill.textContent = `◷ ${remaining} sec`;
-    pill.classList.toggle("urgent", remaining <= 3);
+    pill.classList.toggle("urgent", data.settings.showTimer && remaining <= 3);
     if (remaining <= 0) submitAnswer(null);
   }
 
@@ -580,9 +584,10 @@
 
   function resetSettings() {
     if (!window.confirm("De standaardinstellingen worden hersteld. Doorgaan?")) return;
-    data.settings = { seconds: 7, advanceMode: "auto", sequence: "ordered" };
+    data.settings = { seconds: 7, advanceMode: "auto", sequence: "ordered", showTimer: false };
     timeSelect.value = "7";
     advanceSelect.value = "auto";
+    timerDisplaySelect.value = "off";
     sequence = "ordered";
     updateChoiceButtons();
     saveData();
@@ -672,6 +677,11 @@
     data.settings.advanceMode = advanceSelect.value === "manual" ? "manual" : "auto";
     saveData();
   });
+  timerDisplaySelect.addEventListener("change", () => {
+    data.settings.showTimer = timerDisplaySelect.value === "on";
+    saveData();
+    updateTimer();
+  });
   $("#reset-progress").addEventListener("click", resetProgress);
   $("#reset-settings").addEventListener("click", resetSettings);
   $("#reset-rewards").addEventListener("click", resetRewards);
@@ -682,6 +692,7 @@
   CarViewer.create($("#hero-car"), CARS[0], 0, { rotate: true });
   timeSelect.value = String(data.settings.seconds);
   advanceSelect.value = data.settings.advanceMode;
+  timerDisplaySelect.value = data.settings.showTimer ? "on" : "off";
   renderTablePicker();
   restoreSession();
 })();
