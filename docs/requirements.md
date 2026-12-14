@@ -36,6 +36,7 @@ De volgende tafels moeten worden geoefend:
 - Er wordt geen tijdsbalk getoond.
 - Wanneer de bedenktijd verstreken is, telt het antwoord als fout.
 - Bij een fout antwoord of time-out wordt geen automobielonderdeel verdiend.
+- Ook bij een gemengde oefening levert elk goed antwoord een onderdeel op en leveren 10 goede antwoorden een auto op. Gemengde oefeningen voltooien geen afzonderlijke tafel.
 - Een sessie bestaat uit 10 pogingen. Alleen goede antwoorden tellen mee voor de beloning.
 - De gebruiker heeft in één sessie geen aparte poging om een fout beantwoorde som direct of aan het einde opnieuw te maken.
 - Een tafel is pas voltooid wanneer alle 10 antwoorden goed zijn.
@@ -56,6 +57,7 @@ De volgende tafels moeten worden geoefend:
 
 - Er zijn 11 fictieve, geïnspireerde autoontwerpen beschikbaar.
 - Bij het voltooien van een tafel wordt willekeurig een van deze 11 auto's toegewezen.
+- Ook na een foutloze gemengde oefening wordt willekeurig een auto toegewezen.
 - Elke tafel heeft dus één eigen beloning, maar een al eerder gekozen auto kan opnieuw worden toegewezen.
 - De fictieve merken en namen mogen niet gelijk zijn aan echte merk- of modelnamen.
 - De volgende fictieve auto's kunnen worden verzameld:

@@ -1,6 +1,6 @@
 # RekenRacers
 
-Een browserapp om de tafels van 1 t/m 10 te oefenen en bij foutloze tafels fictieve auto's te verzamelen. De complete auto's zijn interactieve 3D-modellen in Three.js; de losse onderdelen zijn afbeeldingen. De elf beloningen zijn verschillende kleuruitvoeringen op basis van vier sportieve modellen. Instellingen, voortgang, sessies en auto's worden in de lokale browseropslag bewaard.
+Een browserapp om de tafels van 1 t/m 10 te oefenen en bij foutloze oefeningen fictieve auto's te verzamelen. De complete auto's zijn interactieve 3D-modellen in Three.js; de losse onderdelen zijn afbeeldingen. De elf beloningen zijn verschillende kleuruitvoeringen op basis van vier sportieve modellen. Instellingen, voortgang, sessies en auto's worden in de lokale browseropslag bewaard.
 
 ## Lokaal starten
 
@@ -36,7 +36,7 @@ De oorspronkelijke modellen zijn aangepast door kleuren en bediening toe te voeg
 ## Oefeningen en beloningen
 
 - Een tafelrace bevat de tien factoren 1 t/m 10, op volgorde of willekeurig.
-- Een gemengde oefening bevat tien willekeurige sommen uit de gekozen tafels. Deze oefening is bedoeld om te oefenen en verdient geen auto-onderdelen; kies één tafel voor een auto-beloning.
+- Een gemengde oefening bevat tien willekeurige sommen uit de gekozen tafels. Goede antwoorden leveren auto-onderdelen op; tien goede antwoorden leveren een willekeurig gekozen auto op. Een gemengde oefening voltooit geen afzonderlijke tafel.
 - Alleen 10 goede antwoorden in één tafelrace voltooien de tafel en belonen een willekeurig gekozen auto.
 - De bedenktijd is instelbaar van 3 t/m 15 seconden en staat standaard op 7 seconden.
 - Na een antwoord verschijnt standaard direct de volgende som, met feedback op het vorige antwoord. Via **Instellingen** kun je kiezen om zelf op **Volgende** te drukken.

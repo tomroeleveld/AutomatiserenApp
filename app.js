@@ -26,7 +26,7 @@
 
   const defaultData = () => ({
     settings: { seconds: 7, advanceMode: "auto" },
-    progression: { completedTables: [], cars: {} },
+    progression: { completedTables: [], cars: {}, mixedCars: [] },
     session: null
   });
 
@@ -47,7 +47,10 @@
           cars: parsed.progression?.cars && typeof parsed.progression.cars === "object"
             ? Object.fromEntries(Object.entries(parsed.progression.cars).filter(([table, index]) =>
               TABLES.includes(Number(table)) && Number.isInteger(index) && index >= 0 && index < CARS.length))
-            : {}
+            : {},
+          mixedCars: Array.isArray(parsed.progression?.mixedCars)
+            ? parsed.progression.mixedCars.filter((index) => Number.isInteger(index) && index >= 0 && index < CARS.length)
+            : []
         },
         session: isValidSession(parsed.session) ? parsed.session : null
       };
@@ -147,21 +150,24 @@
       selectedTables = [...selectedTables, table].sort((a, b) => a - b);
     }
     renderTablePicker();
+    $(`[data-table="${table}"]`, tablePicker).focus({ preventScroll: true });
   }
 
   function updateSetup() {
     $("#table-instruction").textContent = mode === "single" ? "KIES JE TAFEL" : "KIES JE TAFELS";
+    $("#table-heading").textContent = mode === "single" ? "Welke tafel wil je oefenen?" : "Welke tafels wil je oefenen?";
     $("#selection-hint").textContent = mode === "single"
       ? "Kies 1 tafel"
-      : `${selectedTables.length} tafels gekozen`;
+      : selectedTables.length < 2 ? "Kies nog 1 tafel" : `${selectedTables.length} tafels gekozen`;
     $("#single-options").hidden = mode !== "single";
     $("#time-summary").textContent = `${data.settings.seconds} seconden`;
   }
 
   function renderStats() {
     $("#tables-completed").textContent = String(data.progression.completedTables.length);
-    $("#cars-collected").textContent = String(Object.keys(data.progression.cars).length);
-    $("#garage-count").textContent = String(Object.keys(data.progression.cars).length);
+    const carCount = Object.keys(data.progression.cars).length + data.progression.mixedCars.length;
+    $("#cars-collected").textContent = String(carCount);
+    $("#garage-count").textContent = String(carCount);
   }
 
   function showView(name) {
@@ -177,6 +183,19 @@
       advanceSelect.value = data.settings.advanceMode;
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function updateChoiceButtons() {
+    $$(".mode-button").forEach((button) => {
+      const selected = button.dataset.mode === mode;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    $$(".sequence-button").forEach((button) => {
+      const selected = button.dataset.sequence === sequence;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
   }
 
   function shuffled(items) {
@@ -274,10 +293,7 @@
         </form>
       </div>
       <div class="feedback-slot"></div>
-      <div class="session-meta">
-        <span>${mixed ? "Oefen alle tafels door elkaar" : "Auto-onderdelen"}</span>
-        ${mixed ? `<span>${session.correct} goed</span>` : renderParts()}
-      </div>`;
+      <div class="session-meta"><span>Auto-onderdelen</span>${renderParts()}</div>`;
     $("#answer-form", sessionPanel).addEventListener("submit", (event) => {
       event.preventDefault();
       const input = $("#answer-input", sessionPanel);
@@ -356,7 +372,7 @@
       ${feedbackMarkup(feedback)}
       <div class="next-row"><button id="next-button" class="button button-primary" type="button">Volgende <span aria-hidden="true">→</span></button></div>`;
     const meta = $(".session-meta", sessionPanel);
-    if (meta) meta.innerHTML = `<span>${session.mode === "mixed" ? "Oefen alle tafels door elkaar" : "Auto-onderdelen"}</span>${session.mode === "mixed" ? `<span>${session.correct} goed</span>` : renderParts()}`;
+    if (meta) meta.innerHTML = `<span>Auto-onderdelen</span>${renderParts()}`;
     $("#next-button", sessionPanel).addEventListener("click", nextQuestion);
     $("#next-button", sessionPanel).focus();
   }
@@ -372,7 +388,17 @@
     }
     session.deadline = Date.now() + data.settings.seconds * 1000;
     saveData();
-    renderSession();
+    const question = currentQuestion();
+    const mixed = session.mode === "mixed";
+    $(".session-top .eyebrow", sessionPanel).textContent = mixed ? "GEMENGDE RACE" : `TAFEL VAN ${question.table}`;
+    $(".session-counter", sessionPanel).textContent = `Som ${session.index + 1} van 10`;
+    $(".question-label", sessionPanel).textContent = mixed ? `TAFEL VAN ${question.table}` : "LOS DE SOM OP";
+    $(".question-equation", sessionPanel).innerHTML = `${question.table} <span>×</span> ${question.factor} <span>=</span> ?`;
+    $(".answer-input", sessionPanel).value = "";
+    $(".feedback-slot", sessionPanel).innerHTML = "";
+    $(".session-meta", sessionPanel).innerHTML = `<span>Auto-onderdelen</span>${renderParts()}`;
+    updateTimer();
+    intervalId = window.setInterval(updateTimer, 200);
     focusAnswer();
   }
 
@@ -396,6 +422,10 @@
           session.carIndex = Number(data.progression.cars[String(table)]);
           session.rewardEarned = false;
         }
+      } else {
+        session.carIndex = Math.floor(Math.random() * CARS.length);
+        session.rewardEarned = true;
+        data.progression.mixedCars.push(session.carIndex);
       }
     } else {
       session.status = "failed";
@@ -409,18 +439,15 @@
   function renderSessionResult() {
     const session = data.session;
     const succeeded = session.status === "complete";
-    const car = succeeded && session.mode === "single" ? CARS[session.carIndex] : null;
-    const resultTitle = succeeded ? "Wat een topprestatie!" :
-      session.mode === "mixed" ? "Goed geoefend!" : "Deze auto is nog niet af";
+    const car = succeeded && Number.isInteger(session.carIndex) ? CARS[session.carIndex] : null;
+    const resultTitle = succeeded ? "Wat een topprestatie!" : "Deze auto is nog niet af";
     const resultMessage = succeeded
-      ? session.mode === "mixed"
-        ? "Je hebt alle 10 gemengde sommen goed! Kies één tafel om een auto te verdienen."
-        : session.rewardEarned
-          ? `Je hebt alle 10 sommen goed! ${car.name} is toegevoegd aan je garage.`
-          : `Tafel ${session.tables[0]} was al voltooid — je hebt hem opnieuw foutloos geoefend.`
-      : session.mode === "mixed"
-        ? `Je had ${session.correct} van de 10 sommen goed. Probeer de gemengde oefening nog eens!`
-        : `Je had ${session.correct} van de 10 sommen goed. De onderdelen zijn weer opgeborgen. Probeer de tafel nog eens!`;
+      ? session.rewardEarned && car
+        ? `Je hebt alle 10 sommen goed! ${car.name} is toegevoegd aan je garage.`
+        : session.mode === "single"
+          ? `Tafel ${session.tables[0]} was al voltooid — je hebt hem opnieuw foutloos geoefend.`
+          : "Je hebt alle 10 sommen goed!"
+      : `Je had ${session.correct} van de 10 sommen goed. De onderdelen zijn weer opgeborgen. Probeer het nog eens!`;
     sessionPanel.innerHTML = `
       <div class="session-result">
         <div class="result-emoji${succeeded ? "" : " retry"}" aria-hidden="true">${succeeded ? "🏁" : session.mode === "mixed" ? "💪" : "🔧"}</div>
@@ -448,12 +475,13 @@
       .map(([table, carIndex]) => ({ table: Number(table), car: CARS[carIndex], carIndex }))
       .filter((entry) => entry.car)
       .sort((a, b) => a.table - b.table);
+    owned.push(...data.progression.mixedCars.map((carIndex) => ({ table: null, car: CARS[carIndex], carIndex })));
     if (!owned.length) {
       content.innerHTML = `
         <div class="garage-empty">
           <div class="empty-garage-icon" aria-hidden="true">🏎️</div>
           <h2>Je garage is nog leeg</h2>
-          <p>Reken alle 10 sommen van een tafel goed en een gloednieuwe auto staat hier op je te wachten.</p>
+          <p>Reken alle 10 sommen goed en verdien je eerste auto!</p>
           <button class="button button-primary" id="garage-practice" type="button">Naar oefenen <span aria-hidden="true">→</span></button>
         </div>`;
       $("#garage-practice").addEventListener("click", () => showView("practice"));
@@ -463,13 +491,13 @@
           <div class="garage-car-stage">
             <div class="car-shadow"></div><div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
           </div>
-          <div class="garage-card-copy"><div><h2>${car.name}</h2><p>Verdiend met de tafel van ${table}</p></div><span class="car-badge">#${String(index + 1).padStart(2, "0")}</span></div>
-          <p class="car-hint">Sleep om te draaien of tik op de deur of motorkap.</p>
+          <div class="garage-card-copy"><div><h2>${car.name}</h2><p>${table === null ? "Verdiend met tafels door elkaar" : `Verdiend met de tafel van ${table}`}</p></div><span class="car-badge">#${String(index + 1).padStart(2, "0")}</span></div>
+          <p class="car-hint">Veeg over de auto om te draaien. Tik op een deur of de motorkap om die te openen.</p>
           <div class="car-controls" aria-label="Bediening van ${car.name}">
-            <button class="car-control" type="button" data-car-action="door" aria-pressed="false">Open deur</button>
+            <button class="car-control" type="button" data-car-action="door" aria-pressed="false">Open deuren</button>
             <button class="car-control" type="button" data-car-action="hood" aria-pressed="false">Open motorkap</button>
-            <button class="car-control" type="button" data-car-action="lights" aria-pressed="false">Lichten</button>
-            <button class="car-control" type="button" data-car-action="indicators" aria-pressed="false">Knipperlicht</button>
+            <button class="car-control" type="button" data-car-action="lights" aria-pressed="false">Lichten aan</button>
+            <button class="car-control" type="button" data-car-action="indicators" aria-pressed="false">Knipperlichten aan</button>
             <button class="car-control" type="button" data-car-action="rotate" aria-pressed="false">Draai auto</button>
           </div>
         </article>`).join("")}</div>`;
@@ -494,7 +522,7 @@
     }
     const catalog = CARS.map((car, index) => `
       <div class="catalog-card"><div class="catalog-swatch"><div class="car-scene" data-car-index="${index}"></div></div>
-      <div><strong>${car.name}</strong><small>${Object.values(data.progression.cars).includes(index) ? "In je verzameling" : "Nog te verdienen"}</small></div></div>`).join("");
+      <div><strong>${car.name}</strong><small>${owned.some((entry) => entry.carIndex === index) ? "In je verzameling" : "Nog te verdienen"}</small></div></div>`).join("");
     content.insertAdjacentHTML("beforeend", `
       <h2 class="catalog-title">De hele racefamilie</h2>
       <p class="catalog-subtitle">Ontdek 11 uitvoeringen van vier verschillende sportauto's.</p>
@@ -507,10 +535,10 @@
 
   function controlLabel(action, active) {
     const labels = {
-      door: ["Open deur", "Sluit deur"],
+      door: ["Open deuren", "Sluit deuren"],
       hood: ["Open motorkap", "Sluit motorkap"],
-      lights: ["Lichten", "Lichten aan"],
-      indicators: ["Knipperlicht", "Knipperlicht aan"],
+      lights: ["Lichten aan", "Lichten uit"],
+      indicators: ["Knipperlichten aan", "Knipperlichten uit"],
       rotate: ["Draai auto", "Stop draaien"]
     };
     return labels[action][Number(active)];
@@ -538,6 +566,7 @@
   function resetRewards() {
     if (!window.confirm("Weet je zeker dat je alle verzamelde auto's en beloningen wilt wissen?")) return;
     data.progression.cars = {};
+    data.progression.mixedCars = [];
     saveData();
     renderStats();
     renderTablePicker();
@@ -565,8 +594,7 @@
     selectedTables = [1];
     sequence = "ordered";
     mode = "single";
-    $$(".mode-button").forEach((button) => button.classList.toggle("selected", button.dataset.mode === mode));
-    $$(".sequence-button").forEach((button) => button.classList.toggle("selected", button.dataset.sequence === sequence));
+    updateChoiceButtons();
     timeSelect.value = "7";
     advanceSelect.value = "auto";
     renderTablePicker();
@@ -579,7 +607,7 @@
     if (!data.session) return;
     mode = data.session.mode;
     selectedTables = [...data.session.tables];
-    $$(".mode-button").forEach((button) => button.classList.toggle("selected", button.dataset.mode === mode));
+    updateChoiceButtons();
     renderTablePicker();
     renderSession();
     if (data.session.status === "active" && !data.session.feedback) {
@@ -588,16 +616,20 @@
     }
   }
 
+  $(".brand").addEventListener("click", (event) => {
+    event.preventDefault();
+    showView("practice");
+  });
   $$(".nav-button[data-view]").forEach((button) => button.addEventListener("click", () => showView(button.dataset.view)));
   $$(".mode-button").forEach((button) => button.addEventListener("click", () => {
     mode = button.dataset.mode;
     selectedTables = mode === "single" ? [selectedTables[0] || 1] : [...new Set([...selectedTables, selectedTables[0] || 1])].sort((a, b) => a - b);
-    $$(".mode-button").forEach((item) => item.classList.toggle("selected", item === button));
+    updateChoiceButtons();
     renderTablePicker();
   }));
   $$(".sequence-button").forEach((button) => button.addEventListener("click", () => {
     sequence = button.dataset.sequence;
-    $$(".sequence-button").forEach((item) => item.classList.toggle("selected", item === button));
+    updateChoiceButtons();
   }));
   startButton.addEventListener("click", startSession);
   timeSelect.addEventListener("change", () => {

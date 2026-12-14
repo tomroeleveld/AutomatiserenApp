@@ -162,6 +162,75 @@ h1, h2, h3, p { margin-top: 0; }
   .page-shell { width: calc(100% - 22px); }.nav-button { padding-inline: 6px; }.brand { gap: 7px; font-size: 16px; }.brand-mark { width: 30px; height: 30px; }.hero-card { padding-inline: 18px; }.hero-copy { width: 88%; }.hero-description { max-width: 235px; }.hero-art { opacity: .45; }.mode-button { align-items: flex-start; }.mode-button small { max-width: 90px; }.selection-hint { font-size: 9px; }.setup-header h3 { font-size: 13px; }.setup-footer { align-items: flex-end; }.setup-footer p { max-width: 95px; }.setup-footer .button { gap: 5px; }
   .settings-row { align-items: flex-start; }.settings-row .button { flex-shrink: 0; }.footer { gap: 10px; font-size: 9px; }
 }
+
+:root { --muted: #59667e; }
+.nav-button { min-height: 48px; height: auto; font-size: 14px; }
+.hero-description, .page-heading > p:last-child { font-size: 16px; }
+.hero-stats span, .step-label, .eyebrow, .selection-hint { color: #59667e; font-size: 13px; }
+.mode-button strong, .setup-header h3 { font-size: 17px; }
+.mode-button small, .option-copy span, .setup-footer p { font-size: 14px; line-height: 1.4; }
+.mode-button.selected { background: #f2f5ff; border-color: var(--blue); }
+.reward-hint { margin: 0 2px 14px; color: var(--ink); font-size: 15px; font-weight: 700; }
+.mode-icon { flex-shrink: 0; }
+.table-option { min-height: 48px; font-size: 16px; }
+.option-copy strong { font-size: 15px; }
+.sequence-button { min-height: 44px; padding: 8px 12px; color: #59667e; font-size: 14px; }
+.sequence-button.selected { box-shadow: 0 0 0 2px #8ca3ff; }
+.button, .car-control { min-height: 48px; padding: 8px 14px; font-size: 15px; }
+.answer-input { min-width: 110px; height: 50px; font-size: 22px; }
+.session-counter, .timer-pill, .session-meta, .feedback { font-size: 15px; }
+.question-label { color: #59667e; font-size: 13px; }
+.timer-pill { color: #80500f; }
+.timer-pill.urgent { color: #a52e45; }
+.feedback.correct { color: #08724d; }
+.feedback.incorrect { color: #a52e45; }
+.part-dot { width: 44px; height: 40px; }
+.session-result p, .garage-empty p, .car-hint, .garage-card-copy p,
+.catalog-subtitle, .catalog-card small, .settings-row p, .storage-note,
+.privacy-note, .footer { font-size: 14px; line-height: 1.45; }
+.garage-card-copy h2, .settings-row h2 { font-size: 17px; }
+.car-controls { gap: 8px; }
+.car-control { flex: 1 1 auto; min-width: 48px; color: #4b5770; }
+.catalog-card strong { font-size: 15px; }
+.time-setting select { min-height: 48px; font-size: 16px; }
+.toast { font-size: 15px; }
+
+@media (max-width: 900px) {
+  .table-picker { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .topbar { height: auto; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
+  .main-nav { width: 100%; height: auto; display: grid; grid-template-columns: 1fr 1.25fr 1.25fr; gap: 4px; }
+  .nav-button { padding: 0 6px; font-size: 14px; }
+  .settings-nav { width: auto; overflow: visible; padding: 0 6px; font-size: 14px; }
+  .settings-nav::after { content: none; }
+  .hero-description { font-size: 15px; }
+  .mode-button small { font-size: 14px; }
+  .setup-header h3 { font-size: 16px; }
+  .selection-hint { font-size: 13px; }
+  .sequence-button { padding: 8px; font-size: 14px; }
+  .setup-footer p { max-width: none; font-size: 14px; }
+  .button { font-size: 15px; }
+  .session-top h3 { font-size: 17px; }
+  .part-dot { width: 40px; height: 38px; }
+}
+@media (max-width: 480px) {
+  .hero-card { display: block; min-height: 0; }
+  .hero-copy { width: 100%; }
+  .hero-description { max-width: none; }
+  .hero-art { position: relative; top: auto; right: auto; width: 100%; height: 160px; margin-top: 5px; opacity: 1; }
+  .mode-switch { grid-template-columns: 1fr; }
+  .mode-button { align-items: center; }
+  .mode-button small { max-width: none; }
+  .setup-options { flex-wrap: wrap; }
+  .setup-footer { align-items: center; }
+  .setup-footer p { max-width: 140px; }
+  .settings-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .settings-row .button { align-self: flex-start; }
+  .time-setting select { width: 100%; }
+  .session-meta { flex-wrap: wrap; gap: 10px; }
+  .footer { flex-wrap: wrap; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

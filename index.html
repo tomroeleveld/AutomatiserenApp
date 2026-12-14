@@ -6,10 +6,10 @@
     <meta name="theme-color" content="#f5f8ff">
     <meta name="description" content="Oefen de tafels en bouw je eigen verzameling fantasieauto's.">
     <title>RekenRacers — oefenen wordt racen</title>
-    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./styles.css?v=4">
     <script src="./assets/models/model-data.js" defer></script>
     <script src="./vendor/car-viewer.js" defer></script>
-    <script src="./app.js" defer></script>
+    <script src="./app.js?v=2" defer></script>
   </head>
   <body>
     <div class="page-shell">
@@ -53,25 +53,26 @@
           </div>
 
           <div class="mode-switch" role="group" aria-label="Soort oefening">
-            <button type="button" class="mode-button selected" data-mode="single">
-              <span class="mode-icon">1×</span><span><strong>Eén tafel</strong><small>Focus op één tafel</small></span>
+            <button type="button" class="mode-button selected" data-mode="single" aria-pressed="true">
+              <span class="mode-icon">1×</span><span><strong>Eén tafel</strong><small>Oefen één tafel en verdien een auto.</small></span>
             </button>
-            <button type="button" class="mode-button" data-mode="mixed">
-              <span class="mode-icon mixed-icon">✳</span><span><strong>Door elkaar</strong><small>Mix jouw tafels · oefenen zonder auto-onderdelen</small></span>
+            <button type="button" class="mode-button" data-mode="mixed" aria-pressed="false">
+              <span class="mode-icon mixed-icon">✳</span><span><strong>Door elkaar</strong><small>Oefen meerdere tafels en verdien een auto.</small></span>
             </button>
           </div>
+          <p class="reward-hint">Maak 10 sommen goed om een auto te bouwen!</p>
 
           <div class="setup-card">
             <div class="setup-header">
-              <div><p class="eyebrow" id="table-instruction">KIES JE TAFEL</p><h3>Waar gaan we mee racen?</h3></div>
+              <div><p class="eyebrow" id="table-instruction">KIES JE TAFEL</p><h3 id="table-heading">Welke tafel wil je oefenen?</h3></div>
               <span class="selection-hint" id="selection-hint">Kies 1 tafel</span>
             </div>
             <div id="table-picker" class="table-picker" aria-label="Kies tafels"></div>
             <div class="setup-options" id="single-options">
               <div class="option-copy"><strong>Volgorde</strong><span>Kies hoe de sommen verschijnen</span></div>
               <div class="segmented-control" role="group" aria-label="Volgorde van de sommen">
-                <button type="button" class="sequence-button selected" data-sequence="ordered">Op volgorde</button>
-                <button type="button" class="sequence-button" data-sequence="random">Willekeurig</button>
+                <button type="button" class="sequence-button selected" data-sequence="ordered" aria-pressed="true">Op volgorde</button>
+                <button type="button" class="sequence-button" data-sequence="random" aria-pressed="false">Door elkaar</button>
               </div>
             </div>
             <div class="setup-footer">
@@ -88,7 +89,7 @@
           <div class="page-heading">
             <p class="eyebrow">JOUW VERZAMELING</p>
             <h1 id="garage-title">Mijn garage <span class="heading-spark">✦</span></h1>
-            <p>Elke auto heb je verdiend door een tafel foutloos te oefenen. Tik op een auto om hem te bekijken.</p>
+            <p>Hier staan de auto's die je verdient door tafels goed te maken.</p>
           </div>
           <div id="garage-content"></div>
         </section>
