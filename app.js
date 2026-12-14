@@ -13,7 +13,7 @@
     { name: "Avvento R", color: "#e77e54" },
     { name: "Silvermark S", color: "#7d91a9" },
     { name: "Nordwind 900", color: "#45a5c5" },
-    { name: "Palazzo P", color: "#b968a1" },
+    { name: "Palazzo P", color: "#34383d" },
     { name: "Falcon GT", color: "#6171d8" }
   ];
   const PARTS = [
@@ -25,7 +25,13 @@
   ];
 
   const defaultData = () => ({
-    settings: { seconds: 7, advanceMode: "auto", sequence: "ordered", showTimer: false },
+    settings: {
+      seconds: 7,
+      advanceMode: "auto",
+      sequence: "ordered",
+      showTimer: false,
+      carBackgrounds: {}
+    },
     practice: { mode: "single", lastTable: 1, selectedTables: [1] },
     progression: { completedTables: [], cars: {}, mixedCars: [] },
     session: null
@@ -41,7 +47,11 @@
           seconds: validSeconds(parsed.settings?.seconds),
           advanceMode: parsed.settings?.advanceMode === "manual" ? "manual" : "auto",
           sequence: parsed.settings?.sequence === "random" ? "random" : "ordered",
-          showTimer: parsed.settings?.showTimer === true
+          showTimer: parsed.settings?.showTimer === true,
+          carBackgrounds: parsed.settings?.carBackgrounds && typeof parsed.settings.carBackgrounds === "object"
+            ? Object.fromEntries(Object.entries(parsed.settings.carBackgrounds).filter(([key, value]) =>
+              /^\d+$/.test(key) && ["garage", "showroom", "night", "off"].includes(value)))
+            : {}
         },
         practice: {
           mode: parsed.practice?.mode === "mixed" ? "mixed" : "single",
@@ -103,6 +113,7 @@
   let mode = data.practice.mode;
   let selectedTables = validSelectedTables(data.practice.selectedTables);
   let sequence = data.settings.sequence;
+  let focusedGarageIndex = null;
   let intervalId = null;
   let toastId = null;
 
@@ -210,6 +221,35 @@
       advanceSelect.value = data.settings.advanceMode;
       timerDisplaySelect.value = data.settings.showTimer ? "on" : "off";
     }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function setGarageFocus(index) {
+    focusedGarageIndex = index;
+    const content = $("#garage-content");
+    const grid = $(".garage-grid", content);
+    if (!grid) return;
+    grid.classList.toggle("garage-grid-focused", index !== null);
+    $$(".garage-car-card", content).forEach((card) => {
+      const focused = index !== null && Number(card.dataset.garageIndex) === index;
+      card.hidden = index !== null && !focused;
+      card.classList.toggle("garage-car-card-focused", focused);
+      const button = $(".garage-focus-button", card);
+      if (button) button.textContent = focused ? "Terug naar overzicht" : "Groot tonen";
+    });
+    $$(".catalog-title, .catalog-subtitle, .catalog-grid", content).forEach((element) => {
+      element.hidden = index !== null;
+    });
+    $("#garage-focus-toolbar", content)?.remove();
+    if (index !== null) {
+      grid.insertAdjacentHTML("beforebegin", `
+        <div id="garage-focus-toolbar" class="garage-focus-toolbar">
+          <button id="garage-show-all" class="button button-quiet" type="button">← Terug naar alle auto's</button>
+          <span>Groot model</span>
+        </div>`);
+      $("#garage-show-all", content).addEventListener("click", () => setGarageFocus(null));
+    }
+    window.dispatchEvent(new Event("resize"));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -505,6 +545,9 @@
       .filter((entry) => entry.car)
       .sort((a, b) => a.table - b.table);
     owned.push(...data.progression.mixedCars.map((carIndex) => ({ table: null, car: CARS[carIndex], carIndex })));
+    owned.forEach((entry, index) => {
+      entry.garageIndex = index;
+    });
     if (!owned.length) {
       content.innerHTML = `
         <div class="garage-empty">
@@ -515,12 +558,14 @@
         </div>`;
       $("#garage-practice").addEventListener("click", () => showView("practice"));
     } else {
-      content.innerHTML = `<div class="garage-grid">${owned.map(({ table, car, carIndex }, index) => `
-        <article class="garage-car-card">
-          <div class="garage-car-stage">
+      const displayed = owned;
+      const backgroundFor = (garageIndex) => data.settings.carBackgrounds[String(garageIndex)] || "garage";
+      content.innerHTML = `<div class="garage-grid">${displayed.map(({ table, car, carIndex, garageIndex }) => `
+        <article class="garage-car-card" data-garage-index="${garageIndex}">
+          <div class="garage-car-stage bg-${backgroundFor(garageIndex)}" style="--stage-accent: ${car.color}">
             <div class="car-shadow"></div><div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
           </div>
-          <div class="garage-card-copy"><div><h2>${car.name}</h2><p>${table === null ? "Verdiend met tafels door elkaar" : `Verdiend met de tafel van ${table}`}</p></div><span class="car-badge">#${String(index + 1).padStart(2, "0")}</span></div>
+          <div class="garage-card-copy"><div><h2>${car.name}</h2><p>${table === null ? "Verdiend met tafels door elkaar" : `Verdiend met de tafel van ${table}`}</p></div><span class="car-badge">#${String(garageIndex + 1).padStart(2, "0")}</span></div>
           <p class="car-hint">Veeg over de auto om te draaien. Tik op een deur of de motorkap om die te openen.</p>
           <div class="car-controls" aria-label="Bediening van ${car.name}">
             <button class="car-control" type="button" data-car-action="door" aria-pressed="false">Open deuren</button>
@@ -528,20 +573,45 @@
             <button class="car-control" type="button" data-car-action="lights" aria-pressed="false">Lichten aan</button>
             <button class="car-control" type="button" data-car-action="indicators" aria-pressed="false">Knipperlichten aan</button>
             <button class="car-control" type="button" data-car-action="rotate" aria-pressed="false">Draai auto</button>
+            <button class="car-control garage-focus-button" type="button" data-show-car="${garageIndex}">${focusedGarageIndex === null ? "Groot tonen" : "Terug naar overzicht"}</button>
+            <label class="garage-background-control">
+              <span>Achtergrond</span>
+              <select data-background-car="${garageIndex}">
+                <option value="garage"${backgroundFor(garageIndex) === "garage" ? " selected" : ""}>Racegarage</option>
+                <option value="showroom"${backgroundFor(garageIndex) === "showroom" ? " selected" : ""}>Showroom</option>
+                <option value="night"${backgroundFor(garageIndex) === "night" ? " selected" : ""}>Nachtrace</option>
+                <option value="off"${backgroundFor(garageIndex) === "off" ? " selected" : ""}>Uit</option>
+              </select>
+            </label>
           </div>
         </article>`).join("")}</div>`;
       $$(".garage-car-card", content).forEach((card) => {
         const scene = $(".car-scene", card);
         const index = Number(scene.dataset.carIndex);
+        const backgroundSelect = $(".garage-background-control select", card);
+        const garageIndex = backgroundSelect.dataset.backgroundCar;
         const viewer = CarViewer.create(scene, CARS[index], index, {
           interactive: true,
+          showroom: backgroundFor(garageIndex) !== "off",
+          showroomMode: backgroundFor(garageIndex),
           onAction: (action, forced) => {
             const button = $(`[data-car-action="${action}"]`, card);
             if (forced === undefined || (button.getAttribute("aria-pressed") === "true") !== forced) button.click();
           }
         });
+        backgroundSelect.addEventListener("change", () => {
+          data.settings.carBackgrounds[backgroundSelect.dataset.backgroundCar] = backgroundSelect.value;
+          saveData();
+          renderGarage();
+        });
         $$(".car-control", card).forEach((button) => button.addEventListener("click", () => {
+          if (button.dataset.showCar !== undefined) {
+            const garageIndex = Number(button.dataset.showCar);
+            setGarageFocus(focusedGarageIndex === garageIndex ? null : garageIndex);
+            return;
+          }
           const action = button.dataset.carAction;
+          if (!action) return;
           const on = button.getAttribute("aria-pressed") !== "true";
           button.setAttribute("aria-pressed", String(on));
           button.textContent = controlLabel(action, on);
@@ -584,9 +654,10 @@
 
   function resetSettings() {
     if (!window.confirm("De standaardinstellingen worden hersteld. Doorgaan?")) return;
-    data.settings = { seconds: 7, advanceMode: "auto", sequence: "ordered", showTimer: false };
+    data.settings = { seconds: 7, advanceMode: "auto", sequence: "ordered", showTimer: false, carBackgrounds: {} };
     timeSelect.value = "7";
     advanceSelect.value = "auto";
+    timerDisplaySelect.value = "off";
     timerDisplaySelect.value = "off";
     sequence = "ordered";
     updateChoiceButtons();
@@ -629,6 +700,7 @@
     updateChoiceButtons();
     timeSelect.value = "7";
     advanceSelect.value = "auto";
+    timerDisplaySelect.value = "off";
     renderTablePicker();
     renderStats();
     renderSession();

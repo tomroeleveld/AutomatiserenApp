@@ -2,23 +2,24 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 (() => {
   const views = new Set();
   const modelPromises = new Map();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const variants = [
-    { model: "classic", spoiler: "low", bodykit: "street", stripe: "single", wheels: "silver", exhaust: "single" },
-    { model: "muscle", spoiler: "none", bodykit: "wide", stripe: "double", wheels: "black", exhaust: "dual" },
-    { model: "rally", spoiler: "rally", bodykit: "rally", stripe: "none", wheels: "rally", exhaust: "single" },
-    { model: "classic", spoiler: "ducktail", bodykit: "classic", stripe: "double", wheels: "gold", exhaust: "twin" },
-    { model: "super", spoiler: "active", bodykit: "super", stripe: "center", wheels: "split", exhaust: "quad" },
-    { model: "super", spoiler: "gt", bodykit: "track", stripe: "none", wheels: "carbon", exhaust: "twin" },
-    { model: "super", spoiler: "low", bodykit: "street", stripe: "triple", wheels: "silver", exhaust: "quad" },
-    { model: "classic", spoiler: "rally", bodykit: "wide", stripe: "center", wheels: "black", exhaust: "dual" },
-    { model: "super", spoiler: "gt", bodykit: "rally", stripe: "double", wheels: "gold", exhaust: "twin" },
-    { model: "muscle", spoiler: "ducktail", bodykit: "track", stripe: "triple", wheels: "split", exhaust: "single" },
-    { model: "rally", spoiler: "active", bodykit: "wide", stripe: "none", wheels: "rally", exhaust: "quad" }
+    { model: "classic", trim: "#d8e0e8", rim: "#d6dbe2", accent: "#e7edf5", detail: "touring" },
+    { model: "muscle", trim: "#17191d", rim: "#20242a", accent: "#f1c84b", detail: "striped" },
+    { model: "rally", trim: "#5b6a7d", rim: "#e6e8ea", accent: "#63a8ff", detail: "rally" },
+    { model: "classic", trim: "#8d6a32", rim: "#c7a45b", accent: "#f1dfb2", detail: "chrome" },
+    { model: "super", trim: "#20242a", rim: "#9da7b3", accent: "#ffcf3f", detail: "plain" },
+    { model: "rally", trim: "#16181d", rim: "#343942", accent: "#e7edf5", detail: "wide" },
+    { model: "super", trim: "#dde3ea", rim: "#d1d7df", accent: "#ef6a79", detail: "plain" },
+    { model: "classic", trim: "#25292f", rim: "#17191d", accent: "#7bc6da", detail: "street" },
+    { model: "super", trim: "#9b7a3d", rim: "#b99a5f", accent: "#f4e3bd", detail: "plain" },
+    { model: "muscle", trim: "#343941", rim: "#aeb6c1", accent: "#d8edf8", detail: "race" },
+    { model: "rally", trim: "#454a52", rim: "#d8dde3", accent: "#ff8c57", detail: "wide" }
   ];
   let renderer;
   let loader;
@@ -31,7 +32,9 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const manager = new THREE.LoadingManager();
     manager.setURLModifier((url) => {
       if (url.endsWith("basis_transcoder.js")) return `data:application/javascript;base64,${window.RekenCarAssets.basisJs}`;
@@ -53,15 +56,28 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
     return modelPromises.get(key);
   }
 
-  function cloneModel(source, color) {
+  function cloneModel(source, color, matteAnthracite = false) {
     const car = source.scene.clone(true);
     const materials = new Map();
     car.traverse((object) => {
       if (!object.isMesh) return;
       const copy = (original) => {
         if (!materials.has(original)) {
-          const clone = original.clone();
-          if (/^paint(?:_body)?$/i.test(clone.name)) clone.color.set(color);
+          let clone = original.clone();
+          if (/^paint/i.test(clone.name)) {
+            if (!(clone instanceof THREE.MeshPhysicalMaterial)) {
+              const physical = new THREE.MeshPhysicalMaterial();
+              physical.copy(original);
+              clone = physical;
+              clone.name = original.name;
+            }
+            clone.color.set(matteAnthracite ? "#34383d" : color);
+            clone.metalness = matteAnthracite ? 0.05 : 0.72;
+            clone.roughness = matteAnthracite ? 0.78 : 0.22;
+            clone.clearcoat = matteAnthracite ? 0 : 0.85;
+            clone.clearcoatRoughness = matteAnthracite ? 1 : 0.12;
+            clone.envMapIntensity = matteAnthracite ? 0.35 : 1.8;
+          }
           materials.set(original, clone);
         }
         return materials.get(original);
@@ -71,145 +87,69 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
     return { car, materials: [...materials.values()] };
   }
 
-  function addCustomDetails(state, variant) {
-    state.car.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(state.car);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
-    const trackWidth = size.x * 0.92;
-    const bodyHeight = size.y;
-    const customMaterials = [];
-
-    const material = (color, metalness = 0.15, roughness = 0.45) => {
-      const surface = new THREE.MeshStandardMaterial({ color, metalness, roughness });
-      customMaterials.push(surface);
-      return surface;
-    };
-    const black = material("#171921", 0.55, 0.32);
-    const carbon = material("#25282f", 0.35, 0.38);
-    const chrome = material("#c8d1dc", 0.9, 0.18);
-
-    const mesh = (geometry, surface, name) => {
-      const object = new THREE.Mesh(geometry, surface);
-      object.name = name;
-      state.car.add(object);
-      return object;
-    };
-
-    if (variant.bodykit !== "none") {
-      const skirtHeight = Math.max(0.035, bodyHeight * 0.045);
-      [-1, 1].forEach((side) => {
-        const skirt = mesh(
-          new THREE.BoxGeometry(Math.max(0.08, size.x * 0.055), skirtHeight, size.z * 0.58),
-          variant.bodykit === "track" ? carbon : black,
-          "bodykit_side_skirt"
-        );
-        skirt.position.set(side * trackWidth * 0.5, bounds.min.y + skirtHeight * 0.55, center.z);
-      });
-      if (["super", "track", "wide", "rally"].includes(variant.bodykit)) {
-        const splitter = mesh(
-          new THREE.BoxGeometry(trackWidth * 0.82, 0.035, Math.max(0.18, size.z * 0.11)),
-          carbon,
-          "bodykit_front_splitter"
-        );
-        splitter.position.set(0, bounds.min.y + 0.035, bounds.max.z - size.z * 0.04);
+  function applyExistingDetails(state, variant) {
+    const get = (name) => state.car.getObjectByName(name);
+    const setMaterialColor = (name, color) => {
+      for (const surface of state.materials) {
+        if (surface.name === name && surface.color) surface.color.set(color);
       }
-    }
-
-    if (variant.stripe !== "none") {
-      const stripeWidth = variant.stripe === "triple" ? 0.075 : 0.13;
-      const stripeCount = variant.stripe === "triple" ? 3 : variant.stripe === "double" ? 2 : 1;
-      const stripe = material(variant.stripe === "center" ? "#f4c84a" : "#f7f7f2", 0.12, 0.3);
-      const stripeLength = variant.stripe === "triple" ? size.z * 0.78 : size.z * 0.62;
-      const positions = stripeCount === 3 ? [-0.22, 0, 0.22] : stripeCount === 2 ? [-0.16, 0.16] : [0];
-      positions.forEach((offset) => {
-        const line = mesh(
-          new THREE.BoxGeometry(stripeWidth, 0.012, stripeLength),
-          stripe,
-          "racing_stripe"
-        );
-        line.position.set(center.x + offset * size.x, bounds.max.y + 0.006, center.z);
-      });
-    }
-
-    if (variant.spoiler !== "none") {
-      const wingColor = variant.spoiler === "rally" ? carbon : black;
-      const wing = new THREE.Group();
-      wing.name = "custom_spoiler";
-      state.car.add(wing);
-      const rearZ = bounds.min.z + size.z * 0.08;
-      const wingWidth = variant.spoiler === "gt" ? size.x * 0.82 : size.x * (variant.spoiler === "rally" ? 0.88 : 0.68);
-      const wingY = variant.spoiler === "ducktail"
-        ? bounds.max.y - bodyHeight * 0.08
-        : bounds.max.y + (variant.spoiler === "gt" || variant.spoiler === "active" ? bodyHeight * 0.18 : bodyHeight * 0.08);
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(wingWidth, variant.spoiler === "gt" ? 0.075 : 0.045, variant.spoiler === "rally" ? 0.34 : 0.22),
-        wingColor
-      );
-      blade.position.set(0, wingY, rearZ);
-      wing.add(blade);
-      if (!["low", "ducktail"].includes(variant.spoiler)) {
-        [-1, 1].forEach((side) => {
-          const support = new THREE.Mesh(
-            new THREE.BoxGeometry(0.045, Math.max(0.12, bodyHeight * 0.16), 0.055),
-            wingColor
-          );
-          support.position.set(side * wingWidth * 0.34, wingY - bodyHeight * 0.08, rearZ);
-          wing.add(support);
-        });
-      }
-    }
-
-    const wheelConfigs = {
-      silver: { color: "#d8dde5", ring: "#6e7a89", tube: 0.025 },
-      black: { color: "#20242b", ring: "#111318", tube: 0.035 },
-      rally: { color: "#edeff2", ring: "#3a414d", tube: 0.045 },
-      gold: { color: "#d0ad50", ring: "#8b6d29", tube: 0.03 },
-      split: { color: "#aab2bf", ring: "#4b5564", tube: 0.02 },
-      carbon: { color: "#343840", ring: "#111318", tube: 0.022 }
     };
-    const wheelConfig = wheelConfigs[variant.wheels];
-    ["wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"].forEach((name) => {
-      const wheel = state.car.getObjectByName(name);
-      if (!wheel) return;
-      wheel.updateWorldMatrix(true, false);
-      const wheelBounds = new THREE.Box3().setFromObject(wheel);
-      const wheelSize = wheelBounds.getSize(new THREE.Vector3());
-      const radius = Math.max(0.12, Math.min(wheelSize.y, wheelSize.z) * 0.38);
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(radius, wheelConfig.tube, 10, 18),
-        material(wheelConfig.ring, 0.8, 0.22)
-      );
-      rim.name = "custom_wheel_rim";
-      rim.rotation.y = Math.PI / 2;
-      rim.scale.setScalar(variant.wheels === "rally" ? 1.08 : 1);
-      wheel.add(rim);
-      const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, wheelConfig.tube * 1.8, 14),
-        material(wheelConfig.color, 0.75, 0.25)
-      );
-      hub.name = "custom_wheel_hub";
-      hub.rotation.z = Math.PI / 2;
-      wheel.add(hub);
+    setMaterialColor("rim_paint", variant.rim);
+    setMaterialColor("rim_machined", variant.trim);
+    setMaterialColor("chrome_body", variant.trim);
+    setMaterialColor("trim_gloss_body", variant.trim);
+    setMaterialColor("trim_gloss", variant.trim);
+    setMaterialColor("carbon", variant.trim);
+    setMaterialColor("stripe_body", variant.accent);
+    setMaterialColor("livery_blue_body", variant.accent);
+    setMaterialColor("livery_blue", variant.accent);
+    setMaterialColor("underbody", variant.detail === "track" ? "#090a0d" : variant.trim);
+    setMaterialColor("exhaust", variant.detail === "carbon" ? "#22252b" : "#bac2cb");
+    setMaterialColor("caliper", variant.accent);
+    setMaterialColor("brake_disc", variant.trim);
+    setMaterialColor("hub", variant.rim);
+    setMaterialColor("bolt", variant.accent);
+    setMaterialColor("panel_gap_body", "#17191d");
+    setMaterialColor("panel_gap", "#17191d");
+
+    const hoodScoop = get("hood_scoop");
+    if (hoodScoop) hoodScoop.visible = ["striped", "race"].includes(variant.detail);
+
+    const lightPod = get("light_pod");
+    if (lightPod) lightPod.visible = ["rally", "wide"].includes(variant.detail);
+    const roofScoop = get("roof_scoop");
+    if (roofScoop) roofScoop.visible = variant.detail !== "rally";
+    const rollCage = get("roll_cage");
+    if (rollCage) rollCage.visible = ["rally", "wide"].includes(variant.detail);
+    const mudFlaps = get("mud_flaps");
+    if (mudFlaps) mudFlaps.visible = ["rally", "wide"].includes(variant.detail);
+
+    const wing = get("wing");
+    const wingSkin = get("wing_skin");
+    if (wing || wingSkin) {
+      // The supercar's wing mesh also forms the flush rear body panel.
+      const hasWing = variant.model === "super" || ["track", "carbon", "super", "grand"].includes(variant.detail);
+      if (wing) wing.visible = hasWing;
+      if (wingSkin) wingSkin.visible = hasWing;
+      setMaterialColor("carbon", variant.detail === "carbon" ? "#20232a" : variant.trim);
+    }
+
+    ["deck_cover", "boot_skin", "glass_deck", "boot"].forEach((name) => {
+      const panel = get(name);
+      if (panel) {
+        panel.visible = true;
+      }
     });
-
-    const exhaustCount = variant.exhaust === "quad" ? 2 : variant.exhaust === "none" ? 0 : 1;
-    const exhaustWidth = Math.max(0.13, trackWidth * 0.12);
-    for (let index = 0; index < exhaustCount; index += 1) {
-      const side = exhaustCount === 1 ? 0 : index === 0 ? -1 : 1;
-      const exhaust = mesh(
-        new THREE.CylinderGeometry(0.055, 0.065, 0.32, 12),
-        chrome,
-        "custom_exhaust"
-      );
-      exhaust.rotation.x = Math.PI / 2;
-      exhaust.position.set(
-        side * exhaustWidth,
-        bounds.min.y + bodyHeight * 0.16,
-        bounds.min.z - 0.08
-      );
+    const bumpers = get("bumpers");
+    if (bumpers) {
+      bumpers.scale.x = ["street", "race", "wide"].includes(variant.detail) ? 1.025 : 1;
+      bumpers.scale.z = ["street", "race", "wide"].includes(variant.detail) ? 1.025 : 1;
     }
-    state.materials.push(...customMaterials);
+
+    for (const name of ["caliper_FL", "caliper_FR", "caliper_RL", "caliper_RR"]) {
+      const caliper = get(name);
+      if (caliper) caliper.visible = ["track", "carbon", "race", "grand"].includes(variant.detail);
+    }
   }
 
   function addLampGlows(state) {
@@ -282,6 +222,141 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
     }
   }
 
+  function addShowroom(scene, accent, mode) {
+    const resources = [];
+    const material = (color, roughness = 0.72, metalness = 0.08, emissive = null) => {
+      const surface = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        emissive: emissive || "#000000",
+        emissiveIntensity: emissive ? 1.8 : 0
+      });
+      resources.push(surface);
+      return surface;
+    };
+    const geometry = (value) => {
+      resources.push(value);
+      return value;
+    };
+    const dark = mode === "night";
+    const wallMaterial = material(dark ? "#172330" : "#27343f", 0.82, 0.12);
+    const panelMaterial = material(dark ? "#111b25" : "#1e2b35", 0.62, 0.22);
+    const floorMaterial = material(dark ? "#0c131b" : "#17232d", 0.3, 0.42);
+    const steelMaterial = material("#596775", 0.34, 0.78);
+    const cyanMaterial = material("#8deaff", 0.25, 0.15, "#2cc9ff");
+    const accentMaterial = material(accent, 0.35, 0.2, accent);
+
+    scene.background = new THREE.Color(dark ? "#081019" : "#14212b");
+    scene.fog = new THREE.Fog(scene.background, 9, 18);
+
+    const floor = new THREE.Mesh(geometry(new THREE.PlaneGeometry(14, 14)), floorMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.09;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(12, 12, "#2b4655", "#253642");
+    grid.position.y = -0.085;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.42;
+    resources.push(grid.geometry, grid.material);
+    scene.add(grid);
+
+    const podium = new THREE.Mesh(geometry(new THREE.CylinderGeometry(3.05, 3.18, 0.12, 64)), panelMaterial);
+    podium.position.y = -0.09;
+    podium.receiveShadow = true;
+    scene.add(podium);
+
+    const ring = new THREE.Mesh(geometry(new THREE.TorusGeometry(2.93, 0.024, 12, 96)), cyanMaterial);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = -0.018;
+    scene.add(ring);
+
+    const innerRing = new THREE.Mesh(geometry(new THREE.TorusGeometry(2.66, 0.012, 8, 96)), accentMaterial);
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = -0.016;
+    scene.add(innerRing);
+
+    const outerRing = new THREE.Mesh(geometry(new THREE.TorusGeometry(3.02, 0.015, 8, 96)), steelMaterial);
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = -0.022;
+    scene.add(outerRing);
+
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (index / 8) * Math.PI * 2;
+      const marker = new THREE.Mesh(geometry(new THREE.BoxGeometry(0.035, 0.012, 0.34)), cyanMaterial);
+      marker.position.set(Math.cos(angle) * 2.78, -0.012, Math.sin(angle) * 2.78);
+      marker.rotation.y = -angle;
+      scene.add(marker);
+    }
+
+    const podiumReflection = new THREE.Mesh(
+      geometry(new THREE.CircleGeometry(2.5, 64)),
+      material("#1c2a35", 0.22, 0.58)
+    );
+    podiumReflection.rotation.x = -Math.PI / 2;
+    podiumReflection.position.y = -0.014;
+    scene.add(podiumReflection);
+
+    const backWall = new THREE.Mesh(geometry(new THREE.BoxGeometry(14, 4.8, 0.24)), wallMaterial);
+    backWall.position.set(0, 2.25, -4.8);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    for (let index = -3; index <= 3; index += 1) {
+      const panel = new THREE.Mesh(
+        geometry(new THREE.BoxGeometry(1.64, 1.85, 0.08)),
+        panelMaterial
+      );
+      panel.position.set(index * 1.8, 1.58, -4.63);
+      panel.receiveShadow = true;
+      scene.add(panel);
+      if (index % 2 === 0) {
+        const strip = new THREE.Mesh(geometry(new THREE.BoxGeometry(0.035, 1.46, 0.035)), cyanMaterial);
+        strip.position.set(index * 1.8 - 0.78, 1.58, -4.54);
+        scene.add(strip);
+      }
+    }
+
+    const doorFrame = new THREE.Mesh(geometry(new THREE.BoxGeometry(5.1, 2.65, 0.12)), steelMaterial);
+    doorFrame.position.set(0, 1.38, -4.45);
+    scene.add(doorFrame);
+    const door = new THREE.Mesh(geometry(new THREE.BoxGeometry(4.65, 2.25, 0.1)), material("#cbd8e0", 0.36, 0.5));
+    door.position.set(0, 1.34, -4.36);
+    scene.add(door);
+    for (let row = -2; row <= 2; row += 1) {
+      const seam = new THREE.Mesh(geometry(new THREE.BoxGeometry(4.45, 0.025, 0.025)), steelMaterial);
+      seam.position.set(0, 1.34 + row * 0.38, -4.29);
+      scene.add(seam);
+    }
+
+    for (const side of [-1, 1]) {
+      const cabinet = new THREE.Mesh(geometry(new THREE.BoxGeometry(1.18, 1.08, 0.52)), panelMaterial);
+      cabinet.position.set(side * 4.15, 0.54, -3.65);
+      cabinet.castShadow = true;
+      scene.add(cabinet);
+      const cabinetLight = new THREE.Mesh(geometry(new THREE.BoxGeometry(0.9, 0.035, 0.04)), cyanMaterial);
+      cabinetLight.position.set(side * 4.15, 0.93, -3.36);
+      scene.add(cabinetLight);
+    }
+
+    for (const x of [-3.2, 0, 3.2]) {
+      const light = new THREE.Mesh(geometry(new THREE.BoxGeometry(1.8, 0.035, 0.12)), cyanMaterial);
+      light.position.set(x, 3.78, -1.9);
+      light.rotation.x = 0.18;
+      scene.add(light);
+    }
+
+    const cyanFill = new THREE.PointLight("#39cfff", dark ? 7 : 4, 10, 2);
+    cyanFill.position.set(-3.5, 2.8, -2.8);
+    scene.add(cyanFill);
+    const accentFill = new THREE.PointLight(accent, dark ? 5 : 3, 8, 2);
+    accentFill.position.set(3.6, 1.8, 2.2);
+    scene.add(accentFill);
+    return resources;
+  }
+
   function create(container, car, index, options = {}) {
     const canvas = document.createElement("canvas");
     canvas.className = "car-canvas";
@@ -297,16 +372,46 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
       return null;
     }
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 60);
-    camera.position.set(5.1, 2.7, 5.6);
+    const camera = new THREE.PerspectiveCamera(options.large ? 29 : 33, 1, 0.1, 60);
+    camera.position.set(options.large ? 4.7 : 5.1, options.large ? 2.35 : 2.7, options.large ? 5.05 : 5.6);
     camera.lookAt(0, 0.65, 0);
-    scene.add(new THREE.HemisphereLight("#f0f7ff", "#8791a3", 1.8));
-    const keyLight = new THREE.DirectionalLight("#ffffff", 2.8);
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const roomEnvironment = new RoomEnvironment();
+    scene.environment = pmremGenerator.fromScene(roomEnvironment, 0.04).texture;
+    roomEnvironment.dispose();
+    pmremGenerator.dispose();
+    scene.add(new THREE.HemisphereLight("#f7fbff", "#7d8798", 2.2));
+    const keyLight = new THREE.DirectionalLight("#fffdf7", 3.6);
     keyLight.position.set(3, 7, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 0.1;
+    keyLight.shadow.camera.far = 20;
+    keyLight.shadow.camera.left = -5;
+    keyLight.shadow.camera.right = 5;
+    keyLight.shadow.camera.top = 5;
+    keyLight.shadow.camera.bottom = -5;
+    keyLight.shadow.bias = -0.0002;
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight("#bcd8ff", 1.4);
+    const fillLight = new THREE.DirectionalLight("#bcd8ff", 1.8);
     fillLight.position.set(-5, 3, -4);
     scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight("#ffffff", 1.2);
+    rimLight.position.set(-2, 5, -6);
+    scene.add(rimLight);
+    const floor = options.showroom ? null : new THREE.Mesh(
+      new THREE.CircleGeometry(4.2, 64),
+      new THREE.ShadowMaterial({ color: "#4b5a7a", opacity: 0.18 })
+    );
+    if (floor) {
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.02;
+      floor.receiveShadow = true;
+      scene.add(floor);
+    }
+    const environmentResources = options.showroom
+      ? addShowroom(scene, car.color, options.showroomMode)
+      : [];
     const state = {
       container, canvas, scene, camera, context: canvas.getContext("2d"),
       car: null, materials: [], rotating: Boolean(options.rotate),
@@ -314,14 +419,15 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
       assemble: Boolean(options.assemble && !reducedMotion.matches),
       start: performance.now(), dirty: true, onAction: options.onAction,
       variant: variants[index],
-      modelKey: variants[index].model
+      modelKey: variants[index].model,
+      environmentResources
     };
     views.add(state);
     if (!frame) frame = requestAnimationFrame(renderAll);
     if (options.interactive) installPointerControls(state);
     loadModel(state.modelKey).then((source) => {
       if (!views.has(state)) return;
-      const clone = cloneModel(source, car.color);
+      const clone = cloneModel(source, car.color, index === 9);
       state.car = clone.car;
       state.materials = clone.materials;
       state.doorLeft = state.car.getObjectByName("door_L") || state.car.getObjectByName("door_FL");
@@ -333,7 +439,13 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
       const amber = state.materials.filter((surface) => /(light_amber|lamp_amber)/i.test(surface.name));
       for (const surface of amber) surface.emissive.set("#ff8700");
       state.scene.add(state.car);
-      addCustomDetails(state, state.variant);
+      state.car.position.y = 0.025;
+      state.car.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+      });
+      if (!options.preserveModelDetails) applyExistingDetails(state, state.variant);
       addLampGlows(state);
       state.start = performance.now();
       if (state.assemble) {
@@ -446,7 +558,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
     if (state.assemble) {
       const progress = Math.min(1, (now - state.start) / 1400);
       state.car.scale.setScalar(0.35 + 0.65 * (1 - (1 - progress) ** 3));
-      state.car.position.y = (1 - progress) ** 2 * 1.1;
+      state.car.position.y = 0.025 + (1 - progress) ** 2 * 1.1;
       state.assemblyParts.forEach(({ object, offset, rest }, index) => {
         const partProgress = Math.min(1, Math.max(0, progress * 1.4 - index * 0.055));
         object.position.copy(rest).addScaledVector(offset, (1 - partProgress) ** 3);
@@ -486,6 +598,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
   function dispose(state) {
     if (!views.delete(state)) return;
     state.materials.forEach((surface) => surface.dispose());
+    state.environmentResources?.forEach((resource) => resource.dispose?.());
     state.canvas.remove();
   }
 

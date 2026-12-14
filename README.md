@@ -1,6 +1,6 @@
 # RekenRacers
 
-Een browserapp om de tafels van 1 t/m 10 te oefenen en bij foutloze oefeningen fictieve auto's te verzamelen. De complete auto's zijn interactieve 3D-modellen in Three.js; de losse onderdelen zijn afbeeldingen. De elf uitvoeringen hebben unieke combinaties van spoilers, bodykits, racing stripes, velgen en uitlaten. Achterste knipperlichten werken apart van de voorlichten. Instellingen, voortgang, sessies en auto's worden in de lokale browseropslag bewaard.
+Een browserapp om de tafels van 1 t/m 10 te oefenen en bij foutloze oefeningen fictieve auto's te verzamelen. De complete auto's zijn interactieve 3D-modellen in Three.js; de losse onderdelen zijn afbeeldingen. De elf uitvoeringen combineren vier sportieve basisvormen met unieke kleuren, velgen, striping, rallydetails, spoilers/wingdelen en remklauwen. Achterste knipperlichten werken apart van de voorlichten. Instellingen, voortgang, sessies en auto's worden in de lokale browseropslag bewaard.
 
 ## Lokaal starten
 
