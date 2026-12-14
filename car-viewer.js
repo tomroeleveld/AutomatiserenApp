@@ -20,7 +20,13 @@ import { Reflector } from "three/addons/objects/Reflector.js";
     { model: "classic", trim: "#25292f", rim: "#17191d", accent: "#7bc6da", detail: "street" },
     { model: "super", trim: "#9b7a3d", rim: "#b99a5f", accent: "#f4e3bd", detail: "plain" },
     { model: "muscle", trim: "#343941", rim: "#aeb6c1", accent: "#d8edf8", detail: "race" },
-    { model: "rally", trim: "#454a52", rim: "#d8dde3", accent: "#ff8c57", detail: "wide" }
+    { model: "rally", trim: "#454a52", rim: "#d8dde3", accent: "#ff8c57", detail: "wide" },
+    { model: "super", trim: "#d9eff8", rim: "#62a8ca", accent: "#f4b84b", detail: "track" },
+    { model: "muscle", trim: "#b94d82", rim: "#3a252f", accent: "#e7eff5", detail: "carbon" },
+    { model: "sports-coupe", staticPanels: true, noLamps: true, normalize: true, tint: "#ffffff" },
+    { model: "electric-gt", staticPanels: true, spoilerDown: true, trim: "#151d25", rim: "#b8c5c6", accent: "#ebbd57", detail: "grand" },
+    { model: "sports-coupe", staticPanels: true, noLamps: true, normalize: true, tint: "#80b5f0" },
+    { model: "electric-gt", staticPanels: true, trim: "#242733", rim: "#d0a04a", accent: "#e6e9ed", detail: "grand" }
   ];
   let renderer;
   let loader;
@@ -125,6 +131,8 @@ import { Reflector } from "three/addons/objects/Reflector.js";
     if (rollCage) rollCage.visible = ["rally", "wide"].includes(variant.detail);
     const mudFlaps = get("mud_flaps");
     if (mudFlaps) mudFlaps.visible = ["rally", "wide"].includes(variant.detail);
+    const spoiler = get("spoiler");
+    if (spoiler && variant.spoilerDown) spoiler.position.y -= 0.105;
 
     const wing = get("wing");
     const wingSkin = get("wing_skin");
@@ -478,12 +486,28 @@ import { Reflector } from "three/addons/objects/Reflector.js";
     loadModel(state.modelKey).then((source) => {
       if (!views.has(state)) return;
       const clone = cloneModel(source, car.color, index === 9);
-      state.car = clone.car;
+      if (state.variant.tint) {
+        clone.materials.forEach((surface) => {
+          if (surface.color) surface.color.set(state.variant.tint);
+        });
+      }
+      if (state.variant.normalize) {
+        const bounds = new THREE.Box3().setFromObject(clone.car);
+        const size = bounds.getSize(new THREE.Vector3());
+        const center = bounds.getCenter(new THREE.Vector3());
+        const scale = 4.65 / Math.max(size.x, size.z);
+        clone.car.scale.multiplyScalar(scale);
+        clone.car.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+        state.car = new THREE.Group();
+        state.car.add(clone.car);
+      } else {
+        state.car = clone.car;
+      }
       state.materials = clone.materials;
       state.doorLeft = state.car.getObjectByName("door_L") || state.car.getObjectByName("door_FL");
       state.doorRight = state.car.getObjectByName("door_R") || state.car.getObjectByName("door_FR");
       state.hood = state.car.getObjectByName("bonnet");
-      if (!state.doorLeft || !state.doorRight || !state.hood) {
+      if (!state.variant.staticPanels && (!state.doorLeft || !state.doorRight || !state.hood)) {
         throw new Error("Het 3D-model mist een deur of motorkap.");
       }
       const amber = state.materials.filter((surface) => /(light_amber|lamp_amber)/i.test(surface.name));
@@ -495,8 +519,14 @@ import { Reflector } from "three/addons/objects/Reflector.js";
         object.castShadow = true;
         object.receiveShadow = true;
       });
-      if (!options.preserveModelDetails) applyExistingDetails(state, state.variant);
-      addLampGlows(state);
+      if (!options.preserveModelDetails && !state.variant.noLamps) applyExistingDetails(state, state.variant);
+      if (state.variant.noLamps) {
+        state.headlightGlows = [];
+        state.rearLightGlows = [];
+        state.indicatorGlows = [];
+      } else {
+        addLampGlows(state);
+      }
       state.start = performance.now();
       if (state.assemble) {
         state.assemblyParts = [
@@ -585,6 +615,7 @@ import { Reflector } from "three/addons/objects/Reflector.js";
       : [[state.doorLeft, "y", state.doorsOpen ? -0.9 : 0], [state.doorRight, "y", state.doorsOpen ? 0.9 : 0]];
     hinges.push([state.hood, "x", state.hoodOpen ? -0.7 : 0]);
     for (const [object, axis, target] of hinges) {
+      if (!object) continue;
       object.rotation[axis] += (target - object.rotation[axis]) * 0.14;
       moving ||= Math.abs(target - object.rotation[axis]) > 0.001;
     }
@@ -650,6 +681,7 @@ import { Reflector } from "three/addons/objects/Reflector.js";
     if (!views.delete(state)) return;
     state.materials.forEach((surface) => surface.dispose());
     state.environmentResources?.forEach((resource) => resource.dispose?.());
+    state.scene.environment?.dispose();
     state.canvas.remove();
   }
 

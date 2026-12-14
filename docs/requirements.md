@@ -55,8 +55,8 @@ De volgende tafels moeten worden geoefend:
 
 ## Auto's
 
-- Er zijn 11 fictieve, geïnspireerde autoontwerpen beschikbaar.
-- Bij het voltooien van een tafel wordt willekeurig een van deze 11 auto's toegewezen.
+- Er zijn 17 fictieve, geïnspireerde autoontwerpen beschikbaar.
+- Bij het voltooien van een tafel wordt willekeurig een van deze 17 auto's toegewezen.
 - Ook na een foutloze gemengde oefening wordt willekeurig een auto toegewezen.
 - Elke tafel heeft dus één eigen beloning, maar een al eerder gekozen auto kan opnieuw worden toegewezen.
 - De fictieve merken en namen mogen niet gelijk zijn aan echte merk- of modelnamen.
@@ -71,6 +71,12 @@ De volgende tafels moeten worden geoefend:
   - Aston Martin DB11
   - Koenigsegg Jesko
   - Pagani Huayra
+  - Velora RS
+  - Ionblade GT
+  - Orion RS
+  - Voltaro GT
+  - Orion Azure
+  - Voltaro R
 
 ## Technische Vereisten
 

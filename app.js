@@ -4,17 +4,23 @@
   const STORAGE_KEY = "rekenracers-v1";
   const TABLES = Array.from({ length: 10 }, (_, index) => index + 1);
   const CARS = [
-    { name: "Nova Sprint", color: "#f16a79" },
-    { name: "Vortex GT", color: "#4b7ce8" },
-    { name: "Corsa Reale", color: "#35af91" },
-    { name: "Aurelia V8", color: "#e5aa4b" },
-    { name: "Rosso 40", color: "#cf4d5e" },
-    { name: "Hexa Apex", color: "#8b68d8" },
-    { name: "Avvento R", color: "#e77e54" },
-    { name: "Silvermark S", color: "#7d91a9" },
-    { name: "Nordwind 900", color: "#45a5c5" },
-    { name: "Palazzo P", color: "#34383d" },
-    { name: "Falcon GT", color: "#6171d8" }
+    { name: "Nova Sprint", color: "#f16a79", image: "nova-sprint" },
+    { name: "Vortex GT", color: "#4b7ce8", image: "vortex-gt" },
+    { name: "Corsa Reale", color: "#35af91", image: "corsa-reale" },
+    { name: "Aurelia V8", color: "#e5aa4b", image: "aurelia-v8" },
+    { name: "Rosso 40", color: "#cf4d5e", image: "rosso-40" },
+    { name: "Hexa Apex", color: "#8b68d8", image: "hexa-apex" },
+    { name: "Avvento R", color: "#e77e54", image: "avvento-r" },
+    { name: "Silvermark S", color: "#7d91a9", image: "silvermark-s" },
+    { name: "Nordwind 900", color: "#45a5c5", image: "nordwind-900" },
+    { name: "Palazzo P", color: "#34383d", image: "palazzo-p" },
+    { name: "Falcon GT", color: "#6171d8", image: "falcon-gt" },
+    { name: "Velora RS", color: "#2e83b7", image: "velora-rs" },
+    { name: "Ionblade GT", color: "#b94d82", image: "ionblade-gt" },
+    { name: "Orion RS", color: "#ffffff", image: "orion-rs", controls: ["rotate"] },
+    { name: "Voltaro GT", color: "#488f87", image: "voltaro-gt", controls: ["lights", "rotate"] },
+    { name: "Orion Azure", color: "#80b5f0", image: "orion-azure", controls: ["rotate"] },
+    { name: "Voltaro R", color: "#d15c43", image: "voltaro-r", controls: ["lights", "rotate"] }
   ];
   const PARTS = [
     { name: "motor", image: "engine.png" }, { name: "wiel", image: "wheel.png" },
@@ -114,6 +120,7 @@
   let selectedTables = validSelectedTables(data.practice.selectedTables);
   let sequence = data.settings.sequence;
   let focusedGarageIndex = null;
+  let activeViewer = null;
   let intervalId = null;
   let toastId = null;
 
@@ -125,6 +132,33 @@
   const timeSelect = $("#time-select");
   const advanceSelect = $("#advance-select");
   const timerDisplaySelect = $("#timer-display-select");
+
+  function disposeActiveViewer() {
+    if (activeViewer) CarViewer.dispose(activeViewer);
+    activeViewer = null;
+    $("#hero-car img").hidden = false;
+  }
+
+  function createActiveViewer(container, car, index, options) {
+    disposeActiveViewer();
+    activeViewer = CarViewer.create(container, car, index, options);
+    if (activeViewer && container.id === "hero-car") $("#hero-car img").hidden = true;
+    return activeViewer;
+  }
+
+  function renderPracticeViewer(assemble = false) {
+    if (!$("#practice-view").classList.contains("active")) return;
+    const resultScene = $(".completed-car", sessionPanel);
+    const session = data.session;
+    if (resultScene && session && Number.isInteger(session.carIndex)) {
+      if (activeViewer?.container !== resultScene) {
+        createActiveViewer(resultScene, CARS[session.carIndex], session.carIndex, { rotate: true, assemble });
+      }
+    } else {
+      const hero = $("#hero-car");
+      if (activeViewer?.container !== hero) createActiveViewer(hero, CARS[0], 0, { rotate: true });
+    }
+  }
 
   function saveData() {
     try {
@@ -203,12 +237,17 @@
 
   function renderStats() {
     $("#tables-completed").textContent = String(data.progression.completedTables.length);
-    const carCount = Object.keys(data.progression.cars).length + data.progression.mixedCars.length;
+    const uniqueCars = new Set([
+      ...Object.values(data.progression.cars),
+      ...data.progression.mixedCars
+    ]);
+    const carCount = uniqueCars.size;
     $("#cars-collected").textContent = String(carCount);
     $("#garage-count").textContent = String(carCount);
   }
 
   function showView(name) {
+    disposeActiveViewer();
     $$(".view").forEach((view) => {
       const selected = view.id === `${name}-view`;
       view.classList.toggle("active", selected);
@@ -216,6 +255,7 @@
     });
     $$(".nav-button[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === name));
     if (name === "garage") renderGarage();
+    if (name === "practice") renderPracticeViewer();
     if (name === "settings") {
       timeSelect.value = String(data.settings.seconds);
       advanceSelect.value = data.settings.advanceMode;
@@ -226,29 +266,7 @@
 
   function setGarageFocus(index) {
     focusedGarageIndex = index;
-    const content = $("#garage-content");
-    const grid = $(".garage-grid", content);
-    if (!grid) return;
-    grid.classList.toggle("garage-grid-focused", index !== null);
-    $$(".garage-car-card", content).forEach((card) => {
-      const focused = index !== null && Number(card.dataset.garageIndex) === index;
-      card.hidden = index !== null && !focused;
-      card.classList.toggle("garage-car-card-focused", focused);
-      const button = $(".garage-focus-button", card);
-      if (button) button.textContent = focused ? "Terug naar overzicht" : "Groot tonen";
-    });
-    $$(".catalog-title, .catalog-subtitle, .catalog-grid", content).forEach((element) => {
-      element.hidden = index !== null;
-    });
-    $("#garage-focus-toolbar", content)?.remove();
-    if (index !== null) {
-      grid.insertAdjacentHTML("beforebegin", `
-        <div id="garage-focus-toolbar" class="garage-focus-toolbar">
-          <button id="garage-show-all" class="button button-quiet" type="button">← Terug naar alle auto's</button>
-          <span>Groot model</span>
-        </div>`);
-      $("#garage-show-all", content).addEventListener("click", () => setGarageFocus(null));
-    }
+    renderGarage();
     window.dispatchEvent(new Event("resize"));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -331,6 +349,7 @@
     if (!session) {
       sessionPanel.hidden = true;
       sessionPanel.innerHTML = "";
+      renderPracticeViewer();
       return;
     }
     sessionPanel.hidden = false;
@@ -356,12 +375,13 @@
         <div class="question-equation">${question.table} <span>×</span> ${question.factor} <span>=</span> ?</div>
         <form class="answer-form" id="answer-form">
           <label class="visually-hidden" for="answer-input">Jouw antwoord</label>
-          <input id="answer-input" class="answer-input" type="number" inputmode="numeric" min="0" max="100" step="1" autocomplete="off" required>
+          <input id="answer-input" class="answer-input" type="text" inputmode="decimal" pattern="[0-9]*[.]?[0-9]*" autocomplete="off" required>
           <button class="button button-primary answer-submit" type="submit">Controleer <span aria-hidden="true">→</span></button>
         </form>
       </div>
       <div class="feedback-slot"></div>
       <div class="session-meta"><span>Auto-onderdelen</span>${renderParts()}</div>`;
+    renderPracticeViewer();
     $("#answer-form", sessionPanel).addEventListener("submit", (event) => {
       event.preventDefault();
       const input = $("#answer-input", sessionPanel);
@@ -369,7 +389,8 @@
         input.reportValidity();
         return;
       }
-      submitAnswer(Number(input.value));
+      const normalized = input.value.trim().replace(/[,.]+$/, "").replace(",", ".");
+      submitAnswer(normalized === "" ? null : Number(normalized));
     });
     if (session.feedback) {
       renderFeedback();
@@ -471,6 +492,18 @@
     focusAnswer();
   }
 
+  function timesEarned(carIndex) {
+    return Object.values(data.progression.cars).filter((index) => index === carIndex).length +
+      data.progression.mixedCars.filter((index) => index === carIndex).length;
+  }
+
+  function trophyFor(count) {
+    if (count >= 5) return { icon: "👑", label: "Legende!" };
+    if (count === 4) return { icon: "💎", label: "Superster!" };
+    if (count === 3) return { icon: "🏆", label: "Hattrick!" };
+    return { icon: "🔥", label: "Dubbel verdiend!" };
+  }
+
   function finishSession() {
     const session = data.session;
     if (!session) return;
@@ -496,6 +529,7 @@
         session.rewardEarned = true;
         data.progression.mixedCars.push(session.carIndex);
       }
+      if (session.rewardEarned) session.earnedCount = timesEarned(session.carIndex);
     } else {
       session.status = "failed";
     }
@@ -512,7 +546,9 @@
     const resultTitle = succeeded ? "Wat een topprestatie!" : "Deze auto is nog niet af";
     const resultMessage = succeeded
       ? session.rewardEarned && car
-        ? `Je hebt alle 10 sommen goed! ${car.name} is toegevoegd aan je garage.`
+        ? session.earnedCount > 1
+          ? `Je hebt alle 10 sommen goed! ${car.name} stond al in je garage — nu heb je hem ${session.earnedCount}× verdiend. ${trophyFor(session.earnedCount).icon} ${trophyFor(session.earnedCount).label}`
+          : `Je hebt alle 10 sommen goed! ${car.name} is toegevoegd aan je garage.`
         : session.mode === "single"
           ? `Tafel ${session.tables[0]} was al voltooid — je hebt hem opnieuw foutloos geoefend.`
           : "Je hebt alle 10 sommen goed!"
@@ -526,9 +562,7 @@
         ${succeeded && car ? `<div class="result-car"><div class="car-scene completed-car"></div></div>` : ""}
         <button id="retry-button" class="button button-primary" type="button">${succeeded ? "Nog een race" : "Probeer opnieuw"} <span aria-hidden="true">→</span></button>
       </div>`;
-    if (succeeded && car) {
-      CarViewer.create($(".car-scene", sessionPanel), car, session.carIndex, { rotate: true, assemble: true });
-    }
+    renderPracticeViewer(true);
     $("#retry-button", sessionPanel).addEventListener("click", () => {
       data.session = null;
       saveData();
@@ -539,15 +573,26 @@
   }
 
   function renderGarage() {
+    disposeActiveViewer();
     const content = $("#garage-content");
-    const owned = Object.entries(data.progression.cars)
-      .map(([table, carIndex]) => ({ table: Number(table), car: CARS[carIndex], carIndex }))
-      .filter((entry) => entry.car)
-      .sort((a, b) => a.table - b.table);
-    owned.push(...data.progression.mixedCars.map((carIndex) => ({ table: null, car: CARS[carIndex], carIndex })));
-    owned.forEach((entry, index) => {
-      entry.garageIndex = index;
+    const grouped = new Map();
+    Object.entries(data.progression.cars).forEach(([table, carIndex]) => {
+      if (!CARS[carIndex]) return;
+      if (!grouped.has(carIndex)) grouped.set(carIndex, { carIndex, tables: [], mixedCount: 0 });
+      grouped.get(carIndex).tables.push(Number(table));
     });
+    data.progression.mixedCars.forEach((carIndex) => {
+      if (!CARS[carIndex]) return;
+      if (!grouped.has(carIndex)) grouped.set(carIndex, { carIndex, tables: [], mixedCount: 0 });
+      grouped.get(carIndex).mixedCount += 1;
+    });
+    const owned = Array.from(grouped.values()).map((entry, index) => ({
+      ...entry,
+      tables: entry.tables.sort((a, b) => a - b),
+      count: entry.tables.length + entry.mixedCount,
+      car: CARS[entry.carIndex],
+      garageIndex: index
+    })).sort((a, b) => a.carIndex - b.carIndex);
     if (!owned.length) {
       content.innerHTML = `
         <div class="garage-empty">
@@ -558,39 +603,80 @@
         </div>`;
       $("#garage-practice").addEventListener("click", () => showView("practice"));
     } else {
-      const displayed = owned;
+      const displayed = focusedGarageIndex === null
+        ? owned
+        : owned.filter((entry) => entry.garageIndex === focusedGarageIndex);
       const backgroundFor = (garageIndex) => data.settings.carBackgrounds[String(garageIndex)] || "garage";
-      content.innerHTML = `<div class="garage-grid">${displayed.map(({ table, car, carIndex, garageIndex }) => `
-        <article class="garage-car-card" data-garage-index="${garageIndex}">
-          <div class="garage-car-stage bg-${backgroundFor(garageIndex)}" style="--stage-accent: ${car.color}">
-            <div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
-          </div>
-          <div class="garage-card-copy"><div><h2>${car.name}</h2><p>${table === null ? "Verdiend met tafels door elkaar" : `Verdiend met de tafel van ${table}`}</p></div><span class="car-badge">#${String(garageIndex + 1).padStart(2, "0")}</span></div>
-          <p class="car-hint">Veeg over de auto om te draaien. Tik op een deur of de motorkap om die te openen.</p>
-          <div class="car-controls" aria-label="Bediening van ${car.name}">
-            <button class="car-control" type="button" data-car-action="door" aria-pressed="false">Open deuren</button>
-            <button class="car-control" type="button" data-car-action="hood" aria-pressed="false">Open motorkap</button>
-            <button class="car-control" type="button" data-car-action="lights" aria-pressed="false">Lichten aan</button>
-            <button class="car-control" type="button" data-car-action="indicators" aria-pressed="false">Knipperlichten aan</button>
-            <button class="car-control" type="button" data-car-action="rotate" aria-pressed="false">Draai auto</button>
-            <button class="car-control garage-focus-button" type="button" data-show-car="${garageIndex}">${focusedGarageIndex === null ? "Groot tonen" : "Terug naar overzicht"}</button>
-            <label class="garage-background-control">
-              <span>Achtergrond</span>
-              <select data-background-car="${garageIndex}">
-                <option value="garage"${backgroundFor(garageIndex) === "garage" ? " selected" : ""}>Racegarage</option>
-                <option value="showroom"${backgroundFor(garageIndex) === "showroom" ? " selected" : ""}>Showroom</option>
-                <option value="night"${backgroundFor(garageIndex) === "night" ? " selected" : ""}>Nachtrace</option>
-                <option value="off"${backgroundFor(garageIndex) === "off" ? " selected" : ""}>Uit</option>
-              </select>
-            </label>
-          </div>
-        </article>`).join("")}</div>`;
+      const earnedInfo = ({ tables, mixedCount, count }) => {
+        const chips = [
+          ...tables.map((table) => `<li>Tafel ${table}</li>`),
+          ...(mixedCount ? [`<li>Door elkaar${mixedCount > 1 ? ` ×${mixedCount}` : ""}</li>`] : [])
+        ].join("");
+        return `<p>${count > 1 ? `${count}× verdiend met:` : "Verdiend met:"}</p><ul class="earned-chips">${chips}</ul>`;
+      };
+      const trophyBadge = (count) => {
+        if (count < 2) return "";
+        const trophy = trophyFor(count);
+        return `<span class="earned-trophy tier-${Math.min(count, 5)}" title="${count}× verdiend"><span aria-hidden="true">${trophy.icon}</span> ${count}× <small>${trophy.label}</small></span>`;
+      };
+      const toolbar = focusedGarageIndex === null ? "" : `
+        <div id="garage-focus-toolbar" class="garage-focus-toolbar">
+          <button id="garage-show-all" class="button button-quiet" type="button">← Terug naar alle auto's</button>
+          <span>Groot model</span>
+        </div>`;
+      content.innerHTML = `${toolbar}<div class="garage-grid${focusedGarageIndex === null ? "" : " garage-grid-focused"}">${displayed.map((entry) => {
+        const { car, carIndex, garageIndex, count } = entry;
+        if (focusedGarageIndex === null) {
+          return `
+            <article class="garage-car-card" data-garage-index="${garageIndex}">
+              <button class="garage-photo-button" type="button" data-show-car="${garageIndex}" aria-label="${car.name} groot tonen">
+                <img class="garage-photo" src="./assets/cars/${car.image}.jpg?v=2" alt="${car.name}">
+                ${trophyBadge(count)}
+              </button>
+              <div class="garage-card-copy"><div><h2>${car.name}</h2>${earnedInfo(entry)}</div><span class="car-badge">#${String(garageIndex + 1).padStart(2, "0")}</span></div>
+            </article>`;
+        }
+        return `
+          <article class="garage-car-card garage-car-card-focused" data-garage-index="${garageIndex}">
+            <div class="garage-car-stage bg-${backgroundFor(garageIndex)}" style="--stage-accent: ${car.color}">
+              <div class="car-scene garage-scene" data-car-index="${carIndex}"></div>
+              ${trophyBadge(count)}
+            </div>
+            <div class="garage-card-copy"><div><h2>${car.name}</h2>${earnedInfo(entry)}</div><span class="car-badge">#${String(garageIndex + 1).padStart(2, "0")}</span></div>
+            <p class="car-hint">${car.controls ? "Veeg over de auto om te draaien." : "Veeg over de auto om te draaien. Tik op een deur of de motorkap om die te openen."}</p>
+            <div class="car-controls" aria-label="Bediening van ${car.name}">
+              ${!car.controls || car.controls.includes("door") ? '<button class="car-control" type="button" data-car-action="door" aria-pressed="false">Open deuren</button>' : ""}
+              ${!car.controls || car.controls.includes("hood") ? '<button class="car-control" type="button" data-car-action="hood" aria-pressed="false">Open motorkap</button>' : ""}
+              ${!car.controls || car.controls.includes("lights") ? '<button class="car-control" type="button" data-car-action="lights" aria-pressed="false">Lichten aan</button>' : ""}
+              ${!car.controls || car.controls.includes("indicators") ? '<button class="car-control" type="button" data-car-action="indicators" aria-pressed="false">Knipperlichten aan</button>' : ""}
+              <button class="car-control" type="button" data-car-action="rotate" aria-pressed="false">Draai auto</button>
+              <label class="garage-background-control">
+                <span>Achtergrond</span>
+                <select data-background-car="${garageIndex}">
+                  <option value="garage"${backgroundFor(garageIndex) === "garage" ? " selected" : ""}>Racegarage</option>
+                  <option value="showroom"${backgroundFor(garageIndex) === "showroom" ? " selected" : ""}>Showroom</option>
+                  <option value="night"${backgroundFor(garageIndex) === "night" ? " selected" : ""}>Nachtrace</option>
+                  <option value="off"${backgroundFor(garageIndex) === "off" ? " selected" : ""}>Uit</option>
+                </select>
+              </label>
+            </div>
+          </article>`;
+      }).join("")}</div>`;
+      if (focusedGarageIndex === null) {
+        $$(".garage-photo-button", content).forEach((button) => {
+          button.addEventListener("click", () => setGarageFocus(Number(button.dataset.showCar)));
+        });
+      } else {
+        $("#garage-show-all", content)?.addEventListener("click", () => setGarageFocus(null));
+      }
       $$(".garage-car-card", content).forEach((card) => {
         const scene = $(".car-scene", card);
+        if (!scene) return;
         const index = Number(scene.dataset.carIndex);
         const backgroundSelect = $(".garage-background-control select", card);
+        if (!backgroundSelect) return;
         const garageIndex = backgroundSelect.dataset.backgroundCar;
-        const viewer = CarViewer.create(scene, CARS[index], index, {
+        const viewer = createActiveViewer(scene, CARS[index], index, {
           interactive: true,
           showroom: backgroundFor(garageIndex) !== "off",
           showroomMode: backgroundFor(garageIndex),
@@ -619,17 +705,19 @@
         }));
       });
     }
-    const catalog = CARS.map((car, index) => `
-      <div class="catalog-card"><div class="catalog-swatch"><div class="car-scene" data-car-index="${index}"></div></div>
-      <div><strong>${car.name}</strong><small>${owned.some((entry) => entry.carIndex === index) ? "In je verzameling" : "Nog te verdienen"}</small></div></div>`).join("");
-    content.insertAdjacentHTML("beforeend", `
-      <h2 class="catalog-title">De hele racefamilie</h2>
-      <p class="catalog-subtitle">Ontdek 11 uitvoeringen van vier verschillende sportauto's.</p>
-      <div class="catalog-grid">${catalog}</div>`);
-    $$(".catalog-swatch .car-scene", content).forEach((scene) => {
-      const index = Number(scene.dataset.carIndex);
-      CarViewer.create(scene, CARS[index], index);
-    });
+    if (focusedGarageIndex === null) {
+      const catalog = CARS.map((car, index) => `
+        <div class="catalog-card"><div class="catalog-swatch"><img src="./assets/cars/${car.image}.jpg?v=2" alt="${car.name}"></div>
+        <div><strong>${car.name}</strong><small>${(() => {
+          const entry = owned.find((item) => item.carIndex === index);
+          if (!entry) return "Nog te verdienen";
+          return entry.count > 1 ? `${trophyFor(entry.count).icon} ${entry.count}× in je verzameling` : "In je verzameling";
+        })()}</small></div></div>`).join("");
+      content.insertAdjacentHTML("beforeend", `
+        <h2 class="catalog-title">De hele racefamilie</h2>
+        <p class="catalog-subtitle">Ontdek ${CARS.length} uitvoeringen van zes verschillende sportauto's.</p>
+        <div class="catalog-grid">${catalog}</div>`);
+    }
   }
 
   function controlLabel(action, active) {
@@ -761,7 +849,7 @@
   $("#reset-all").addEventListener("click", resetAll);
 
   renderStats();
-  CarViewer.create($("#hero-car"), CARS[0], 0, { rotate: true });
+  renderPracticeViewer();
   timeSelect.value = String(data.settings.seconds);
   advanceSelect.value = data.settings.advanceMode;
   timerDisplaySelect.value = data.settings.showTimer ? "on" : "off";
